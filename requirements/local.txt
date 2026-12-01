@@ -135,7 +135,7 @@ more-itertools==11.2.1
     #   jaraco-functools
 mypy==2.4.1
     # via -r requirements/in/local.in
-mypy-extensions==1.1.0
+mypy-extensions==1.2.0
     # via
     #   black
     #   mypy
