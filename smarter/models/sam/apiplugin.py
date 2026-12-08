@@ -290,9 +290,9 @@ class SAMApiPluginSpec(SAMModel):
     """Smarter API Manifest ApiConnection.spec."""
 
     apiData: ApiData
-    """ApiPlugin.spec.selector[obj]: the ApiData to use for the ApiPlugin."""
+    """ApiPlugin.spec.apiData[obj]: the ApiData to use for the ApiPlugin."""
     connection: str = Field(..., title="Connection")
-    """ApiPlugin.spec.selector[obj]: the name of an existing ApiConnection to use for the ApiPlugin."""
+    """ApiPlugin.spec.connection[str]: the name of an existing ApiConnection to use for the ApiPlugin."""
     prompt: SAMPluginCommonSpecPrompt
     """Plugin.spec.prompt[obj]: the LLM prompt engineering to apply to the Plugin."""
     selector: SAMPluginCommonSpecSelector
