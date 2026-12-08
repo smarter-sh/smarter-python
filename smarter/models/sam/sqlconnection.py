@@ -139,7 +139,7 @@ class SAMSqlConnectionSpec(SAMModel):
     """Smarter API Sql Connection Manifest Connection.spec."""
 
     connection: Connection
-    """SqlConnection.spec.selector[obj]: the selector logic to use for the SqlConnection."""
+    """SqlConnection.spec.connection[obj]: the connection settings of the SqlConnection."""
 
 
 class SAMConnectionCommonStatus(SAMModel):

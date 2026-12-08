@@ -248,13 +248,13 @@ class SAMSqlPluginSpec(SAMModel):
     """Smarter API SqlData Connection Manifest SqlConnection.spec."""
 
     connection: str = Field(..., title="Connection")
-    """SqlPlugin.spec.selector[obj]: the name of an existing SqlConnector to use for the SqlPlugin."""
+    """SqlPlugin.spec.connection[str]: the name of an existing SqlConnection to use for the SqlPlugin."""
     prompt: SAMPluginCommonSpecPrompt
     """Plugin.spec.prompt[obj]: the LLM prompt engineering to apply to the Plugin."""
     selector: SAMPluginCommonSpecSelector
     """Plugin.spec.selector[obj]: the selector logic to use for the Plugin."""
     sqlData: SqlData
-    """SqlPlugin.spec.selector[obj]: the SqlData to use for the SqlPlugin."""
+    """SqlPlugin.spec.sqlData[obj]: the SqlData to use for the SqlPlugin."""
 
 
 class SAMSqlPlugin(SAMModel):

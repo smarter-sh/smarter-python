@@ -196,7 +196,7 @@ class SAMProviderSpec(SAMModel):
     """Smarter API Api Connection Manifest ApiConnection.spec."""
 
     provider: SAMProviderSpecProvider
-    """Provider.spec.selector[obj]: the spec for the Provider."""
+    """Provider.spec.provider[obj]: the spec for the Provider."""
 
 
 class SAMProvider(SAMModel):

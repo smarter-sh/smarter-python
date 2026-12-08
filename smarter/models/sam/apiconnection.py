@@ -60,7 +60,7 @@ class SAMApiConnectionSpec(SAMModel):
     """Smarter API Api Connection Manifest ApiConnection.spec."""
 
     connection: ApiConnection
-    """ApiConnection.spec.selector[obj]: the selector logic to use for the ApiConnection."""
+    """ApiConnection.spec.connection[obj]: the connection settings of the ApiConnection."""
 
 
 class SAMConnectionCommonMetadata(SAMModel):
