@@ -10,8 +10,9 @@
 # commit ends in [skip ci], so it doesn't start another run.
 #
 #   ci                 the whole CI workflow (lint, tests, docs, terraform, build)
-#   release            semantic-release: version, CHANGELOG.md, tag, GitHub release
-#   dist               the sdist and wheel, built from the new tag, and checked
+#   release            semantic-release: tag and GitHub release; on main, also the
+#                      version file and CHANGELOG.md, committed before the tag
+#   dist              the sdist and wheel, built from the new tag, and checked
 #   attach             the distributions, attached to the GitHub release
 #   publish-testpypi   TestPyPI, as a rehearsal       (vars.PUBLISH_TO_TESTPYPI)
 #   verify-testpypi    install it back from TestPyPI, and check the version
@@ -19,9 +20,14 @@
 #   verify-pypi        install it back from PyPI, and check the version
 #   publish-docs       the Sphinx site of the release, to docs.smarter-python.smarter.sh,
 #                      after PyPI has it (vars.PUBLISH_DOCS)
-#   merge-main         after a release on main, merge main into alpha and beta, so
-#                      that the next pull request from alpha starts from the release
-#                      commit (CHANGELOG.md, __version__.py) instead of conflicting with it
+#   merge-main         main, merged into alpha and beta after a release, so that
+#                      they have its tag and its release commit
+#
+# Only main commits release files (release.config.js). A prerelease from alpha
+# or beta tags the pushed commit as it is, and dist writes the prerelease's
+# version into __version__.py before it builds. So alpha and beta never change
+# the lines that main's release commits change, and neither merge-main nor
+# the next pull request from alpha to main can conflict on them.
 #
 # Releasing and publishing are one workflow, so that a version can't be tagged
 # on GitHub and never reach PyPI. Uploads use trusted publishing (OIDC): there
@@ -112,6 +118,8 @@ jobs:
   merge-main:
     name: Merge main into alpha and beta
     needs: release
+    # after a release on main, so that alpha and beta have its tag, and the next prerelease
+    # counts from it, e.g. 1.2.0-alpha.1 after 1.1.0.
     if: >-
       github.ref == 'refs/heads/main'
       && needs.release.outputs.published == 'true'
@@ -121,20 +129,36 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-          token: ${{ secrets.PAT }}
-      - name: Merge main into alpha
-        uses: ./.github/actions/merge-branch
-        with:
-          github-token: ${{ secrets.PAT }}
-          source-branch: main
-          target-branch: alpha
-      - name: Merge main into beta
-        uses: ./.github/actions/merge-branch
-        with:
-          github-token: ${{ secrets.PAT }}
-          source-branch: main
-          target-branch: beta
+      - name: Merge main into alpha and beta
+        env:
+          PAT: ${{ secrets.PAT }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${PAT}@github.com/${GITHUB_REPOSITORY}.git"
+          # origin/main, not github.sha: the release commit and tag came after the push that started
+          # the run. Merging that stale commit would leave the tag unreachable from alpha, whose next
+          # run would compute the same version again and fail with "tag already exists".
+          git fetch origin main
+          for branch in alpha beta; do
+            if ! git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+              echo "No $branch branch."
+              continue
+            fi
+            git fetch origin "$branch"
+            git checkout -B "$branch" "origin/$branch"
+            # A plain merge: alpha and beta never change the release files, so a conflict here is
+            # a conflict in the code, which a person must resolve. It fails the job rather than
+            # choosing a side.
+            if ! git merge --no-edit origin/main; then
+              git merge --abort
+              echo "::error::main does not merge cleanly into $branch. Merge it by hand."
+              exit 1
+            fi
+            git push "$remote" "HEAD:refs/heads/$branch"
+          done
 
   dist:
     name: Build distributions
@@ -152,6 +176,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      - name: Write the release's version
+        env:
+          RELEASE: ${{ needs.release.outputs.version }}
+        # main's tag already has it. A prerelease's tag doesn't: only main commits it.
+        run: scripts/write_version.sh "$RELEASE"
       - name: Build and check the distributions
         run: |
           pip install build twine packaging
@@ -162,7 +191,7 @@ jobs:
         env:
           RELEASE: ${{ needs.release.outputs.version }}
         run: |
-          # semantic-release wrote the release's version into the tagged __version__.py.
+          # the version that the build read, from __version__.py, must be the release's.
           grep -qx "__version__ = \"$RELEASE\"" smarter/__version__.py \
             || { echo "::error::smarter/__version__.py is not $RELEASE"; exit 1; }
           PY_VERSION=$(python -c "import sys; from packaging.version import Version; print(Version(sys.argv[1]))" "$RELEASE")
