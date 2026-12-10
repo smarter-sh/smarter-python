@@ -24,7 +24,7 @@ TF_STATE_BUCKET = $(AWS_ACCOUNT_ID)-terraform-tfstate-smarter
 .PHONY: all help init check-python test test-live coverage build clean \
 	python-requirements sam-models contracts lint analyze pre-commit-init pre-commit-run \
 	sphinx-build sphinx-linkcheck sphinx-publish terraform-init terraform-plan terraform-apply \
-	release-dry-run release
+	release-dry-run release release-publish
 
 # Default target executed when no arguments are given to make.
 all: help
@@ -198,6 +198,14 @@ release:
 	gh workflow run release.yml --ref $(RELEASE_BRANCH) -f dry_run=false
 	@echo "Follow it with: gh run watch"
 
+release-publish:
+	@test -n "$(TAG)" || { echo "Usage: make release-publish TAG=v1.2.3 [RELEASE_BRANCH=alpha]"; exit 1; }
+	@echo "==============================================================================="
+	@echo "Starting the Release workflow on $(RELEASE_BRANCH) to publish the existing release $(TAG) ..."
+	@echo "==============================================================================="
+	gh workflow run release.yml --ref $(RELEASE_BRANCH) -f dry_run=false -f publish_tag=$(TAG)
+	@echo "Follow it with: gh run watch"
+
 help:
 	@echo '===================================================================='
 	@echo 'init                   - Create venv from requirements/local.txt, install the package and the git hooks'
@@ -226,4 +234,5 @@ help:
 	@echo '<************************** Release **************************>'
 	@echo 'release-dry-run        - Run the Release workflow as a dry run: CI, then the next version'
 	@echo 'release                - Release and publish: CI, tag, GitHub release, TestPyPI, PyPI (RELEASE_BRANCH)'
+	@echo 'release-publish        - Publish an existing release tag that its run failed to publish (TAG=v1.2.3)'
 	@echo '===================================================================='

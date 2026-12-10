@@ -35,6 +35,13 @@
 # publisher, for the "testpypi" and "pypi" environments. Uploads skip files
 # that already exist, so a failed run can be run again.
 #
+# A run that failed after semantic-release tagged a version (e.g. GitHub's api
+# answered 500 while it wrote the GitHub release) can't be run again as it is:
+# semantic-release then finds nothing new to release. Start the workflow by
+# hand with publish_tag set to that tag (make release-publish TAG=v1.2.3): it
+# skips semantic-release and merge-main, and builds, attaches and publishes
+# the existing release.
+#
 # Secrets: CODECOV_TOKEN (CI's coverage upload), and PAT, which semantic-release
 # and the attach job use to push to main and write the GitHub release, so that
 # GITHUB_TOKEN stays read-only.
@@ -56,6 +63,10 @@ on:
         description: "Dry run: run CI and report the next version, without releasing"
         type: boolean
         default: true
+      publish_tag:
+        description: "Publish this existing release tag (e.g. v1.1.1) instead of making a new one"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -79,16 +90,46 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      published: ${{ steps.semantic.outputs.new_release_published }}
-      version: ${{ steps.semantic.outputs.new_release_version }}
-      tag: ${{ steps.semantic.outputs.new_release_git_tag }}
+      # from semantic-release, or, with publish_tag, from the existing release.
+      published: ${{ steps.semantic.outputs.new_release_published || steps.existing.outputs.published }}
+      version: ${{ steps.semantic.outputs.new_release_version || steps.existing.outputs.version }}
+      tag: ${{ steps.semantic.outputs.new_release_git_tag || steps.existing.outputs.tag }}
+      # 'false' only for an existing release that a later one has superseded.
+      latest: ${{ steps.existing.outputs.latest || 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Use the existing release
+        id: existing
+        if: ${{ inputs.publish_tag }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.publish_tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]] \
+            || { echo "::error::$TAG is not a release tag, e.g. v1.2.3"; exit 1; }
+          prerelease=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease) \
+            || { echo "::error::$TAG is not a GitHub release"; exit 1; }
+          # publish-pypi runs from main, and a prerelease must never reach PyPI.
+          if [ "$GITHUB_REF_NAME" = main ] && [ "$prerelease" = true ]; then
+            echo "::error::$TAG is a prerelease: publish it from alpha or beta, not main"; exit 1
+          fi
+          if [ "$GITHUB_REF_NAME" != main ] && [ "$prerelease" != true ]; then
+            echo "::error::$TAG is a release: publish it from main"; exit 1
+          fi
+          # the docs site shows the latest release: an older one, published late, must not replace it.
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          {
+            echo "published=true"
+            echo "version=${TAG#v}"
+            echo "tag=$TAG"
+            echo "latest=$([ "$latest" = "$TAG" ] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
       - name: Semantic release
         id: semantic
+        if: ${{ !inputs.publish_tag }}
         uses: cycjimmy/semantic-release-action@ad51787758d9654d5a75150a89a6fa9b3ccef95e # v8.1.4
         with:
           # inputs.dry_run is empty on a push, which is a real release.
@@ -111,6 +152,7 @@ jobs:
             echo "- Branch: ${{ github.ref_name }}"
             echo "- Trigger: ${{ github.event_name }}"
             echo "- Dry run: ${{ inputs.dry_run == true }}"
+            echo "- Existing release to publish: ${{ inputs.publish_tag || 'none' }}"
             echo "- Last release: ${{ steps.semantic.outputs.last_release_version || 'none' }}"
             echo "- Next release: ${{ steps.semantic.outputs.new_release_version || 'none' }}"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -124,6 +166,7 @@ jobs:
       github.ref == 'refs/heads/main'
       && needs.release.outputs.published == 'true'
       && inputs.dry_run != true
+      && !inputs.publish_tag
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -351,6 +394,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.verify-pypi.result == 'success'
+      && needs.release.outputs.latest == 'true'
       && vars.PUBLISH_DOCS == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20

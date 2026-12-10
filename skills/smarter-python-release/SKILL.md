@@ -92,6 +92,7 @@ releases everything since the last tag. It can also be started by hand:
 make release-dry-run     # gh workflow run release.yml -f dry_run=true: CI, then the next version
 make release             # the same as a push, e.g. to re-run a release
 make release RELEASE_BRANCH=alpha   # a prerelease, to TestPyPI only
+make release-publish TAG=v1.2.3     # publish an existing release that its run failed to publish
 gh run watch
 ```
 
@@ -175,6 +176,17 @@ it, and fix it or hand the user the one command or click that does:
    `PUBLISH_TO_PYPI` is `"true"`, and waits for `verify-testpypi` when the
    rehearsal is on. A failed upload can be re-run (`make release`): uploads
    `skip-existing`.
+   **Tagged on GitHub, but not on PyPI?** If the `Semantic release` job
+   failed after it made the tag and the GitHub release, e.g. GitHub's api
+   answered 500 to the release request (this happened to v1.1.1), every later
+   job was skipped. Running it again releases nothing, because semantic-release
+   finds the tag already there. Publish the existing tag:
+   `make release-publish TAG=v1.2.3` (from `main`; add `RELEASE_BRANCH=alpha`
+   for a prerelease tag). That run checks the tag is a GitHub release of the
+   right kind for the branch, skips semantic-release and `merge-main`, and runs
+   `dist`, `attach`, TestPyPI, PyPI, and the docs site only if the tag is
+   still the latest GitHub release. The scheduled
+   "Published package health" scan reports this as a **pypi version mismatch**.
 5. **Is the docs site behind?** `publish-docs` runs only after `verify-pypi`,
    and only when `PUBLISH_DOCS` is `"true"`.
 6. **Is it on PyPI, but not where the user looks?** Check that their
