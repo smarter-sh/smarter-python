@@ -138,6 +138,12 @@ class SAMAccountSpecConfig(SAMModel):
 
     The primary IANA timezone for the Account. Default: America/New_York.
     """
+    useSharedResources: bool | None = Field(True, title="Usesharedresources")
+    """
+    Account.spec.configuration.useSharedResources[bool].
+
+    Optional. Whether this Account, and every one under it, may use what accounts outside its own subtree share. The Smarter account's resources, e.g. its Providers, are always shared. Omitted means yes.
+    """
 
 
 class SAMDependency(SAMModel):
