@@ -157,7 +157,7 @@ class SAMCustomDomainStatus(SAMModel):
     """
     CustomDomain.status.verificationStatus: Not Verified, Verifying, Verified or Failed.
 
-    The domain is Verified when its NS records are delegated to its hosted zone, and its TLS certificate is issued. Read only.
+    The domain is Verified when its NS records are delegated to its hosted zone, and its certificate issuer is ready. Read only.
     """
     verifiedAt: datetime | None = Field(None, title="Verifiedat")
     """

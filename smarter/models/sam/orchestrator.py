@@ -46,6 +46,7 @@ class OrchestrationStrategy(Enum):
     parallel = "parallel"
     supervisor = "supervisor"
     router = "router"
+    semantic_router = "semantic_router"
     voting = "voting"
     debate = "debate"
 
@@ -85,7 +86,11 @@ class SAMOrchestratorHarnessConfig(SAMModel):
     Defaults to the nearest LLMClient of that name in the owner's account tree (ADR-036).
     """
     config: dict[str, Any] | None = Field(None, title="Config")
-    """Per-membership overrides (e.g. temperature, system prompt fragment, tool allowlist)."""
+    """
+    Per-membership overrides (e.g. temperature, system prompt fragment, tool allowlist).
+
+    In the semantic_router strategy, it is also the LLMClient's route: utterances, a list of example prompts that it answers; threshold, the similarity to one of them that an objective must reach, from 0 to 1, 0.3 by default; and fallback, true for the one LLMClient that answers the objectives that match no route.
+    """
     executionOrder: Annotated[int, Field(ge=0)] | None = Field(0, title="Executionorder")
     """Relative ordering for sequential/supervisor strategies."""
     isActive: bool | None = Field(True, title="Isactive")
@@ -152,9 +157,9 @@ class SAMOrchestratorSpecConfig(SAMModel):
     """Upper bound on orchestration loop iterations."""
     strategy: OrchestrationStrategy | None = OrchestrationStrategy.sequential
     """
-    How the Orchestrator coordinates its LLMClients: sequential, parallel, supervisor, router, voting or debate.
+    How the Orchestrator coordinates its LLMClients: sequential, parallel, supervisor, router, semantic_router, voting or debate.
 
-    Supervisor needs a harness with role planner, router one with role router, and voting and debate at least two harnesses.
+    Supervisor needs a harness with role planner, router one with role router, semantic_router example prompts in each harness's config, and voting and debate at least two harnesses.
     """
 
 

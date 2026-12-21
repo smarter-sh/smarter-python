@@ -70,11 +70,37 @@ class SAMMCPClientMetadata(SAMModel):
     """
 
 
+class SAMMCPClientOAuthConfig(SAMModel):
+    """
+    Smarter API MCPClient Manifest MCPClient.spec.config.oauth: how Smarter authorizes an oauth2 MCPClient.
+
+    The console's Authorize action runs the MCP authorization specification's flow: OAuth 2.1 with PKCE, the
+    server's protected resource metadata (RFC 9728) and its authorization server's metadata (RFC 8414), and tokens
+    bound to the server (RFC 8707). Smarter registers itself as a client (RFC 7591) unless ``clientId`` is set. See
+    :mod:`smarter.apps.mcpclient.oauth`.
+    """
+
+    clientId: str | None = Field(None, title="Clientid")
+    """
+    MCPClient.spec.config.oauth.clientId[str]: the client id that the authorization server issued to Smarter, for a server without Dynamic Client Registration.
+
+    By default, Smarter registers itself.
+    """
+    clientSecret: str | None = Field(None, title="Clientsecret")
+    """MCPClient.spec.config.oauth.clientSecret[str]: the name of the Smarter Secret that holds clientId's client secret, if it has one."""
+    scope: str | None = Field(None, title="Scope")
+    """
+    MCPClient.spec.config.oauth.scope[str]: the scopes to request, separated by spaces.
+
+    By default, those that the MCP server asks for.
+    """
+
+
 class AuthType(Enum):
     """
     MCPClient.spec.config.authType[str]: how to authenticate with the MCP server.
 
-    One of: ['none', 'api_key', 'bearer_token', 'oauth2']. oauth2 sends an OAuth access token, obtained elsewhere, as a bearer token.
+    One of: ['none', 'api_key', 'bearer_token', 'oauth2']. oauth2 sends an OAuth access token as a bearer token: one that Smarter obtains and refreshes when the owner authorizes the MCPClient in the console, or one that the credentials Secret holds.
     """
 
     none = "none"
@@ -115,13 +141,19 @@ class SAMMCPClientSpecConfig(SAMModel):
     """
     MCPClient.spec.config.authType[str]: how to authenticate with the MCP server.
 
-    One of: ['none', 'api_key', 'bearer_token', 'oauth2']. oauth2 sends an OAuth access token, obtained elsewhere, as a bearer token.
+    One of: ['none', 'api_key', 'bearer_token', 'oauth2']. oauth2 sends an OAuth access token as a bearer token: one that Smarter obtains and refreshes when the owner authorizes the MCPClient in the console, or one that the credentials Secret holds.
     """
     cacheTtl: Annotated[int, Field(ge=0, le=86400)] | None = Field(3600, title="Cachettl")
     """
     MCPClient.spec.config.cacheTtl[int]: seconds to cache the MCP server's tools, instructions and capabilities, and the results of its read-only tools and resource reads.
 
     0 disables caching.
+    """
+    confirmDestructive: bool | None = Field(True, title="Confirmdestructive")
+    """
+    MCPClient.spec.config.confirmDestructive[bool]: also ask the user before each call of a tool that the server doesn't mark read-only (readOnlyHint), or marks destructive (destructiveHint).
+
+    The hints come from the server, so they can only add tools to requireConfirmation, never remove one.
     """
     credentials: str | None = Field(None, title="Credentials")
     """
@@ -141,11 +173,29 @@ class SAMMCPClientSpecConfig(SAMModel):
     """MCPClient.spec.config.includeInstructions[bool]: add the MCP server's instructions to the system prompt."""
     isActive: bool | None = Field(True, title="Isactive")
     """MCPClient.spec.config.isActive[bool]: whether LLMClients use this MCPClient."""
+    oauth: SAMMCPClientOAuthConfig | None = None
+    """
+    MCPClient.spec.config.oauth[object]: for authType oauth2, how Smarter authorizes the MCPClient when its owner chooses Authorize in the console.
+
+    Optional: without it, Smarter registers itself and requests the scopes that the server asks for.
+    """
+    pinTools: bool | None = Field(True, title="Pintools")
+    """
+    MCPClient.spec.config.pinTools[bool]: offer the LLM a tool, and the server's instructions, only in a definition that was approved.
+
+    The first definitions that Smarter reads are approved on sight; a tool whose description, schema or hints change later, or a new tool, waits for the owner's approval.
+    """
     priority: Annotated[int, Field(ge=0)] | None = Field(100, title="Priority")
     """
     MCPClient.spec.config.priority[int]: the order in which an LLMClient's MCPClients are offered to the LLM.
 
     Lower runs first.
+    """
+    requireConfirmation: list[str] | None = Field(None, title="Requireconfirmation")
+    """
+    MCPClient.spec.config.requireConfirmation[list]: glob patterns of the tool names that run only after the user allows each call, e.g. create_* .
+
+    Smarter pauses the prompt and asks; a denied call never runs.
     """
     timeout: Annotated[int, Field(ge=1, le=120)] | None = Field(30, title="Timeout")
     """MCPClient.spec.config.timeout[int]: seconds to wait for the MCP server to connect and respond."""

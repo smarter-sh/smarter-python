@@ -71,6 +71,14 @@ class SAMSmarterAuthTokenMetadata(SAMModel):
 class SAMSmarterAuthTokenSpecConfig(SAMModel):
     """Smarter API SmarterAuthToken Manifest SmarterAuthToken.spec.config."""
 
+    allowedNetworks: list[str] | None = Field(
+        None, examples=[["203.0.113.0/24", "2001:db8::/32"]], title="Allowednetworks"
+    )
+    """
+    SmarterAuthToken.spec.configuration.allowedNetworks[list].
+
+    Optional. The networks, as CIDR ranges such as 203.0.113.0/24 or 2001:db8::/32, that the key may be used from. A request from any other address is refused with 403. Empty for anywhere.
+    """
     isActive: bool | None = Field(False, title="Isactive")
     """
     SmarterAuthToken.spec.configuration.isActive[bool].

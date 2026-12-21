@@ -66,11 +66,15 @@ class Connection(SAMModel):
     sshKnownHosts: str | None = Field(None, title="Sshknownhosts")
     """The known_hosts file content for verifying SSH connections."""
     sslCa: str | None = Field(None, title="Sslca")
-    """The Certificate Authority (CA) certificate for verifying the server."""
+    """
+    The Certificate Authority (CA) certificate that verifies the server: PEM content, beginning with -----BEGIN, never a file path.
+
+    Without it, the server is verified against the system's CAs.
+    """
     sslCert: str | None = Field(None, title="Sslcert")
-    """The SSL certificate for the connection, if required."""
+    """The client's SSL certificate, if the server requires one: PEM content, beginning with -----BEGIN, never a file path."""
     sslKey: str | None = Field(None, title="Sslkey")
-    """The SSL key for the connection, if required."""
+    """The client certificate's key: PEM content, beginning with -----BEGIN, never a file path."""
     timeout: int | None = Field(30, title="Timeout")
     """
     The timeout for the database connection in seconds.

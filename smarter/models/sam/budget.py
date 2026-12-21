@@ -138,6 +138,7 @@ class Kind(Enum):
     StaticPlugin = "StaticPlugin"
     WebsearchPlugin = "WebsearchPlugin"
     ImageSearchPlugin = "ImageSearchPlugin"
+    SmarterAuthToken = "SmarterAuthToken"
 
 
 class SAMBudgetSpecResource(SAMModel):

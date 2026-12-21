@@ -116,12 +116,16 @@ class Stage(Enum):
     """
     Guardrail.spec.config.stage[str]: when the guardrail runs.
 
-    One of: ['input', 'output', 'both'].
+    One of: ['input', 'output', 'tool', 'both', 'all', 'definition', 'arguments'].
     """
 
     input = "input"
     output = "output"
+    tool = "tool"
     both = "both"
+    all = "all"
+    definition = "definition"
+    arguments = "arguments"
 
 
 class Strategy(Enum):
@@ -166,7 +170,7 @@ class SAMGuardrailSpecConfig(SAMModel):
     """
     Guardrail.spec.config.detectors[list]: the detector strategy's detectors.
 
-    Any of: ['credit_card', 'us_ssn', 'email', 'phone_number', 'ip_address', 'iban', 'aws_access_key', 'private_key', 'api_key', 'jwt', 'password_assignment'].
+    Any of: ['credit_card', 'us_ssn', 'email', 'phone_number', 'ip_address', 'iban', 'aws_access_key', 'private_key', 'api_key', 'jwt', 'password_assignment', 'nested_encoding'].
     """
     failClosed: bool | None = Field(False, title="Failclosed")
     """
@@ -196,6 +200,12 @@ class SAMGuardrailSpecConfig(SAMModel):
     """Guardrail.spec.config.mode[str]: enforce, to take the action, or monitor, to only record what the action would have been."""
     model: str | None = Field(None, title="Model")
     """Guardrail.spec.config.model[str]: the model of the semantic, moderation and llm_judge strategies."""
+    normalize: bool | None = Field(True, title="Normalize")
+    """
+    Guardrail.spec.config.normalize[bool]: whether the regex, keyword and detector strategies also match the text as it reads with invisible characters removed, look-alike letters folded, and HTML entities, percent-encoding and base64 decoded.
+
+    Defaults to true.
+    """
     pattern: str | None = Field(None, title="Pattern")
     """Guardrail.spec.config.pattern[str]: the regex strategy's regular expression."""
     priority: Annotated[int, Field(ge=0)] | None = Field(100, title="Priority")
@@ -224,7 +234,7 @@ class SAMGuardrailSpecConfig(SAMModel):
     """
     Guardrail.spec.config.stage[str]: when the guardrail runs.
 
-    One of: ['input', 'output', 'both'].
+    One of: ['input', 'output', 'tool', 'both', 'all', 'definition', 'arguments'].
     """
     strategy: Strategy = Field(..., title="Strategy")
     """
