@@ -441,11 +441,10 @@ class PromptChatApiProviderRequest(SmarterModel):
     content: no ``smarter`` or ``smarter_error`` messages, no ``smarter_*`` fields, no api url or key.
     It can be sent with curl, or pasted into the Prompt Passthrough page. Its messages are the whole
     conversation, including the latest answer, so that a prompt engineer can add the next user
-    message. Its model, temperature, token limit and tools are those of the session's latest
-    prompt, or the LLMClient's, before its first prompt.
+    message. Its model, temperature, token limit and tools are the latest prompt's.
 
-    :meth:`~smarter.resources.llmclients.LLMClients.provider_request` returns it. Fields without a
-    value are left out.
+    A prompt's result includes it, as ``smarter_provider_request``, in the web console's workbench
+    only, whose Smarter Chat saves it as a JSON file. Fields without a value are left out.
     """
 
     model: str | None = Field(None, description="The LLM's model, e.g. gpt-4o-mini.")
@@ -459,12 +458,6 @@ class PromptChatApiProviderRequest(SmarterModel):
     )
     tool_choice: str | None = Field(None, description="auto, when the request has tools.")
     reasoning_effort: str | None = Field(None, description="none, for a model that requires it with tools.")
-
-
-class PromptChatApiProviderRequestResponse(PromptChatApiEnvelope):
-    """The provider request api's response."""
-
-    data: PromptChatApiProviderRequest
 
 
 # ------------------------------------------------------------------------------
@@ -522,6 +515,13 @@ class PromptChatApiPromptResult(SmarterModel):
     completion: PromptChatApiCompletion | None = Field(None, description="The LLM's chat completion.")
     plugins: list[str] = Field(default_factory=list, description="The plugins that Smarter selected.")
     tools: list[str] = Field(default_factory=list, description="The functions that the LLM could call.")
+    smarter_provider_request: PromptChatApiProviderRequest | None = Field(
+        None,
+        description=(
+            "The conversation, after this prompt, as the request body that Smarter sends to the LLM provider. "
+            "In the web console's workbench only."
+        ),
+    )
 
     @property
     def assistant_messages(self) -> list[PromptChatApiMessage]:
@@ -629,7 +629,6 @@ __all__ = [
     "PromptChatApiPromptResult",
     "PromptChatApiPromptToolCall",
     "PromptChatApiProviderRequest",
-    "PromptChatApiProviderRequestResponse",
     "PromptChatApiRefusalPart",
     "PromptChatApiStyleSection",
     "PromptChatApiStyles",

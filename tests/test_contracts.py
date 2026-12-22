@@ -83,9 +83,14 @@ class TestContracts(unittest.TestCase):
         """The platform's example of every version 2 contract model parses as the SDK's model."""
         examples = load("chat-contract.example.json")
         models = mirrored(chat)
+        # the models that the platform has removed, which the SDK no longer mirrors. The next contract sync
+        # removes them from the examples, and this test then fails until they are removed from this set.
+        removed = {"PromptChatApiProviderRequestResponse"}
+        for name in removed:
+            self.assertIn(name, examples, f"{name} is gone from the platform's examples: remove it from removed.")
         parsed = 0
         for name, example in examples.items():
-            if name.endswith("V1"):
+            if name.endswith("V1") or name in removed:
                 continue
             with self.subTest(model=name):
                 self.assertIn(name, models)
@@ -106,6 +111,7 @@ class TestOpenApiContract(SmarterTestBase):
         "llmclient_customdomain_retrieve",
         "llmclient_extension_retrieve",
         "provider_model",
+        "llmclient_provider_request",
     }
     """
     The operations that the SDK doesn't call.
@@ -113,6 +119,10 @@ class TestOpenApiContract(SmarterTestBase):
     The cli's prompt commands, which it replaces with the chat api, and the reads of one related row of
     an LLMClient, or of one model of a Provider, whose lists it reads instead. And the cli's documents
     command, which lists, adds or removes the documents of a Vectorstore: the SDK doesn't cover it yet.
+
+    ``llmclient_provider_request`` is the provider-request route, which the platform has removed: a prompt's
+    result now carries the request, as ``smarter_provider_request``. The next contract sync removes it from
+    the document, and this test then fails until it is removed from this set.
     """
 
     def setUp(self):
@@ -245,7 +255,6 @@ class TestOpenApiContract(SmarterTestBase):
             lambda: self.client.journal.list(page=2, search="apply"),
             lambda: self.client.journal.retrieve("0" * 64),
             lambda: self.client.llm_clients.config(12),
-            lambda: self.client.llm_clients.provider_request(12),
             lambda: self.client.llm_clients.prompt("rMTAwMDAxMgx", "Hello"),
             stream,
         ]
@@ -285,8 +294,8 @@ class TestRecordedResponses(unittest.TestCase):
         "llmclient_plugins": ("/llm-clients/{id}/plugins/", "get"),
         "llmclient_extensions": ("/llm-clients/{id}/extensions", "get"),
         "config": ("/llm-clients/{id}/config/", "post"),
-        "provider_request": ("/llm-clients/{id}/provider-request/", "post"),
         "prompt": ("/llm-clients/{id}/prompt/", "post"),
+        "prompt_workbench": ("/llm-clients/{id}/prompt/", "post"),
         "guardrails": ("/guardrails/", "get"),
         "guardrail_eval": ("/guardrails/{id}/evaluate/", "post"),
         "guardrail_events": ("/guardrails/{id}/events/", "get"),
