@@ -37,7 +37,7 @@ class LLMClientTool(SmarterCamelModel):
     )
     name: str = Field(..., description="The extension's slug, or the linked resource's name.")
     kind: str = Field(
-        ..., description="Extension, or the linked resource's manifest kind: Plugin, MCPClient or Guardrail."
+        ..., description="Extension, or the linked resource's manifest kind, e.g. StaticPlugin or MCPClient."
     )
 
 

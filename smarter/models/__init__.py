@@ -14,6 +14,7 @@ working when the platform adds fields. See :mod:`smarter.models.base`.
 from .account import Account, AccountContact, User, UserProfile
 from .base import SmarterModel, SmarterResource
 from .chat import (
+    PromptChatApiAnthropicRequest,
     PromptChatApiConfig,
     PromptChatApiMessage,
     PromptChatApiProgressEvent,
@@ -137,6 +138,7 @@ __all__ = [
     "PlatformStatus",
     "PlatformVersion",
     "Plugin",
+    "PromptChatApiAnthropicRequest",
     "PromptChatApiConfig",
     "PromptChatApiMessage",
     "PromptChatApiProgressEvent",

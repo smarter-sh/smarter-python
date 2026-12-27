@@ -63,9 +63,17 @@ commits since the last tag (`smarter-git-commits`):
 
 - `fix` and `perf` make a patch release, `feat` a minor one, a
   `BREAKING CHANGE:` footer a major one. Other types make none.
-- It writes the version into `smarter/__version__.py`, updates
-  `CHANGELOG.md`, commits both as `chore(release): <version> [skip ci]`, tags
-  `v<version>`, and publishes a GitHub release.
+- On `main`, it writes the version into `smarter/__version__.py`
+  (`scripts/write_version.sh`), updates `CHANGELOG.md`, commits both as
+  `chore(release): <version> [skip ci]`, tags `v<version>`, and publishes a
+  GitHub release.
+- **Only `main` commits release files.** A prerelease from `alpha` or `beta`
+  tags the pushed commit as it is, and the `dist` job writes its version before
+  it builds. `release.config.js` leaves out the changelog and git plugins on
+  any branch but `main`. If both branches committed `__version__.py` and
+  `CHANGELOG.md`, each release on `main` and each prerelease on `alpha` would
+  change the same lines, and every pull request from `alpha` to `main` would
+  conflict on them. Don't add a release commit back to prereleases.
 - **Never edit `__version__.py` or `CHANGELOG.md` by hand**, and never write a
   `chore(release)` commit.
 - `main` makes releases. `alpha` and `beta` make prereleases, e.g.
@@ -84,6 +92,7 @@ releases everything since the last tag. It can also be started by hand:
 make release-dry-run     # gh workflow run release.yml -f dry_run=true: CI, then the next version
 make release             # the same as a push, e.g. to re-run a release
 make release RELEASE_BRANCH=alpha   # a prerelease, to TestPyPI only
+make release-publish TAG=v1.2.3     # publish an existing release that its run failed to publish
 gh run watch
 ```
 
@@ -91,8 +100,9 @@ gh run watch
    is released unless it passes.
 2. `release`: semantic-release, as above. A dry run stops here, and the run's
    summary shows the last and next versions.
-3. `dist`: checks out the new tag, builds, `twine check --strict`, and fails
-   unless `__version__.py` is the release, and `dist/` holds exactly one wheel
+3. `dist`: checks out the new tag, writes the release's version into
+   `__version__.py` (a prerelease's tag doesn't have it), builds,
+   `twine check --strict`, and fails unless `__version__.py` is the release, and `dist/` holds exactly one wheel
    and one sdist of it, named with the PEP 440 spelling
    (`smarter_api-0.6.0a1-py3-none-any.whl`).
 4. `attach`: uploads the distributions to the GitHub release.
@@ -117,6 +127,12 @@ gh run watch
    assume and which can only sync the bucket and invalidate the distribution.
    So the site always documents what PyPI serves, and prereleases never reach
    it. The job is cache-results' `publish-docs`; keep the two the same.
+8. `merge-main`: after a release on `main`, merges `main` into `alpha` and
+   `beta` with a plain merge, so that they have its tag (the next prerelease
+   counts from it) and its release commit. It can't conflict on the release
+   files, which only `main` changes. A conflict in the code fails the job,
+   for a person to resolve: it never picks a side (`-Xtheirs` would silently
+   drop `alpha`'s side of a conflicting hunk).
 
 - Releasing and publishing are **one workflow**, so that a tagged release
   can't miss PyPI. There is no `make publish-*` and no `twine upload`.
@@ -160,6 +176,17 @@ it, and fix it or hand the user the one command or click that does:
    `PUBLISH_TO_PYPI` is `"true"`, and waits for `verify-testpypi` when the
    rehearsal is on. A failed upload can be re-run (`make release`): uploads
    `skip-existing`.
+   **Tagged on GitHub, but not on PyPI?** If the `Semantic release` job
+   failed after it made the tag and the GitHub release, e.g. GitHub's api
+   answered 500 to the release request (this happened to v1.1.1), every later
+   job was skipped. Running it again releases nothing, because semantic-release
+   finds the tag already there. Publish the existing tag:
+   `make release-publish TAG=v1.2.3` (from `main`; add `RELEASE_BRANCH=alpha`
+   for a prerelease tag). That run checks the tag is a GitHub release of the
+   right kind for the branch, skips semantic-release and `merge-main`, and runs
+   `dist`, `attach`, TestPyPI, PyPI, and the docs site only if the tag is
+   still the latest GitHub release. The scheduled
+   "Published package health" scan reports this as a **pypi version mismatch**.
 5. **Is the docs site behind?** `publish-docs` runs only after `verify-pypi`,
    and only when `PUBLISH_DOCS` is `"true"`.
 6. **Is it on PyPI, but not where the user looks?** Check that their

@@ -13,8 +13,20 @@ from smarter.models.plugin import Plugin
 
 from .base import ManifestInput, SmarterKindResource, resource_id, to_manifest
 
-PLUGIN_KINDS = ("Plugin", "ApiPlugin", "SkillPlugin", "SqlPlugin", "WebsearchPlugin", "ImageSearchPlugin")
-"""The manifest kinds of plugins."""
+PLUGIN_KINDS = (
+    "StaticPlugin",
+    "ApiPlugin",
+    "SkillPlugin",
+    "SqlPlugin",
+    "WebsearchPlugin",
+    "ImageSearchPlugin",
+    "FileLibraryPlugin",
+    "Plugin",
+)
+"""The manifest kinds of plugins.
+
+``Plugin`` is the deprecated name of ``StaticPlugin``.
+"""
 
 
 class Secrets(SmarterKindResource[Secret]):
@@ -35,9 +47,10 @@ class Plugins(SmarterKindResource[Plugin]):
 
     A plugin's manifest kind is its class, e.g. ``ApiPlugin`` or ``SqlPlugin``. :meth:`apply`
     accepts any of them, and :meth:`describe` and :meth:`delete` look the kind up by name.
+    :meth:`example_manifest` and :meth:`json_schema` are those of a ``StaticPlugin``.
     """
 
-    kind = "Plugin"
+    kind = "StaticPlugin"
     path = "plugins/"
     model = Plugin
 

@@ -133,6 +133,25 @@ class PromptChatApiToolCall(SmarterModel):
     function: PromptChatApiFunctionCall
 
 
+class PromptChatApiAttachment(SmarterModel):
+    """A file that the person attached to a message, as Smarter Chat shows it."""
+
+    token: str = Field(..., description="The file's token, by which the chat names it.")
+    name: str | None = Field(None, description="The file's name, e.g. budget.xlsx.")
+    kind: str | None = Field(
+        None, description="image or document: whether the LLM sees the file, or reads its text. None until it is ready."
+    )
+    status: str = Field("ready", description="processing, ready or failed.")
+    error: str | None = Field(None, description="Why the file can't be read, in words for the person.")
+    size: int | None = Field(None, description="The file's size, in bytes.")
+    width: int | None = Field(None, description="An image's width, in pixels.")
+    height: int | None = Field(None, description="An image's height, in pixels.")
+    number: int | None = Field(
+        None, description="The file's number in the conversation, once it is sent, counting from 1."
+    )
+    url: str | None = Field(None, description="The link that shows the image, or downloads the document.")
+
+
 class PromptChatApiMessage(SmarterModel):
     """
     A message of a chat thread, in the format of the OpenAI api.
@@ -149,6 +168,18 @@ class PromptChatApiMessage(SmarterModel):
     tool_calls: list[PromptChatApiToolCall] | None = Field(None, description="An assistant message's tool calls.")
     tool_call_id: str | None = Field(None, description="The tool call that a tool message answers.")
     name: str | None = Field(None, description="The name of a tool message's function.")
+    smarter_message_id: str | None = Field(
+        None, description="The id that Smarter gave the LLM's message, which the feedback api takes."
+    )
+    smarter_sent_at: str | None = Field(
+        None, description="When the message was added to the conversation, in ISO 8601."
+    )
+    smarter_source: str | None = Field(
+        None, description="What wrote a smarter note: interview or team. The platform's own notes have none."
+    )
+    smarter_attachments: list[PromptChatApiAttachment] | None = Field(
+        None, description="The files that the person attached to the message."
+    )
 
     @property
     def text(self) -> str:
@@ -230,6 +261,17 @@ class PromptChatApiStyles(SmarterModel):
     typing_indicator: PromptChatApiStyleSection | None = None
 
 
+class PromptChatApiFeedbackSettings(SmarterModel):
+    """How people say whether they like one of the LLM's messages: the manifest's ``spec.config.feedback``."""
+
+    buttons: bool = Field(False, description="Show a like and a dislike button beneath each of them.")
+    swipe: bool = Field(False, description="Dragging one to the right likes it, and to the left dislikes it.")
+    profile: bool = Field(
+        False,
+        description="The LLMClient remembers something about the visitors who agree to it, and can forget them.",
+    )
+
+
 class PromptChatApiLLMClient(SmarterModel):
     """The LLMClient, as its configuration describes it."""
 
@@ -248,6 +290,15 @@ class PromptChatApiLLMClient(SmarterModel):
     app_placeholder: str | None = None
     app_info_url: str | None = None
     app_file_attachment: bool | None = None
+    app_attachments: bool | None = Field(
+        None, description="Whether the person can attach files: the manifest's spec.config.media.attachments."
+    )
+    app_microphone: bool | None = Field(
+        None, description="Whether the chat shows a microphone: the manifest's spec.config.media.transcription."
+    )
+    feedback: PromptChatApiFeedbackSettings | None = Field(
+        None, description="Whether, and how, the chat asks people if they like the LLM's messages."
+    )
     styles: PromptChatApiStyles | None = None
     total_tools: int | None = Field(
         None, description="The number of the LLMClient's extensions, plugins and MCPClients."
@@ -290,11 +341,180 @@ class PromptChatApiLLMClientExtension(PromptChatApiOrmModel):
     enabled: bool = Field(..., description="Whether the Extension is enabled, so that its tools are offered.")
 
 
+class PromptChatApiToolDecision(SmarterModel):
+    """
+    The user's answer to the tool call that a prompt paused for, sent with the session's next prompt.
+
+    The call is that of the last result's :attr:`PromptChatApiPromptResult.confirmation`.
+    """
+
+    toolCallId: str = Field(..., description="The id of the tool call that waits: the confirmation's toolCallId.")
+    decision: Literal["allow", "deny"] = Field(
+        ..., description="allow runs the call. deny tells the LLM that the user declined it."
+    )
+    always: bool = Field(
+        False,
+        description="With allow, whether the user agrees to this call for good, if its canAlwaysAllow is true.",
+    )
+
+
+class PromptChatApiToolConfirmation(SmarterModel):
+    """
+    A tool call that waits to be allowed or denied, before it runs.
+
+    A call that waits for the user is answered with a :class:`PromptChatApiToolDecision`, in the
+    session's next prompt. A call that waits for an approver is decided in the web console: until
+    then, the only answer that the session accepts is a deny, which cancels the call.
+    """
+
+    toolCallId: str = Field(..., description="The id of the LLM's tool call.")
+    server: str = Field(..., description="The name of the resource whose tool it is, e.g. its MCPClient's.")
+    tool: str = Field(..., description="The tool's name.")
+    arguments: SmarterJsonType = Field(None, description="The arguments that the LLM called it with.")
+    canAlwaysAllow: bool = Field(False, description="Whether the user may allow the call for good.")
+    waitsFor: str = Field("user", description="Who decides: user, or approver, one of the LLMClient's approvers.")
+    expiresAt: datetime | None = Field(
+        None, description="When a request for an approver expires, which denies it. None while it waits for the user."
+    )
+
+
+class PromptChatApiContentChoiceOption(SmarterModel):
+    """One of the options of a question that the LLM asks."""
+
+    title: str = Field(..., description="The option's short name.")
+    content: str = Field("", description="One of a pair, in full, in Markdown. Empty for a multiple choice question.")
+    price: float | None = Field(None, description="What one of it costs, for an order's item.")
+    currency: str | None = Field(None, description="The ISO 4217 code of the price's currency, e.g. USD.")
+    max_quantity: int | None = Field(
+        None, description="How many of it the person may pick, by picking its number that many times. None for 1."
+    )
+
+
+class PromptChatApiContentChoiceAnswer(SmarterModel):
+    """A person's answer to a question that the LLM asked: a ``smarter_content_choice_answer``."""
+
+    smarter_message_id: str = Field(..., description="The id of the LLM's message that asked the question.")
+    picks: list[int] = Field(
+        ..., description="The numbers of the options that the person picked, from 1. Empty for neither of a pair."
+    )
+    other: str = Field(
+        "", description="The answer that the person wrote themselves. The prompt's message must contain it too."
+    )
+    no_opinion: bool = Field(False, description="The person has no opinion about a pair that allows none.")
+
+
+class PromptChatApiContentChoice(SmarterModel):
+    """
+    A question that the LLM or an Interview asks: a ``smarter_content_choice``.
+
+    Answer it with a :class:`PromptChatApiContentChoiceAnswer`, in the session's next prompt.
+    """
+
+    smarter_message_id: str = Field(..., description="The id of the LLM's message that asked it.")
+    kind: str = Field(..., description="pair, multiple_choice, rating, text, content or check.")
+    question: str
+    options: list[PromptChatApiContentChoiceOption] = Field(..., description="The options, numbered from 1.")
+    min_picks: int = Field(..., description="The fewest options that the person may pick.")
+    max_picks: int = Field(
+        ..., description="The most options that the person may pick. An answer of their own counts as one."
+    )
+    allow_other: bool = Field(False, description="Whether the person may write an answer of their own.")
+    allow_no_opinion: bool = Field(False, description="Whether the person may have no opinion about a pair.")
+    scale: int | None = Field(None, description="The highest number of a rating. None for anything else.")
+    side_by_side: bool = Field(
+        False, description="Whether it is a pair of answers from an A/B test, which the feedback api answers."
+    )
+    status: str = Field("waiting", description="waiting, answered or skipped.")
+    answer: PromptChatApiContentChoiceAnswer | None = Field(
+        None, description="The person's answer, if its status is answered."
+    )
+
+
+class PromptChatApiSmarterContentChoice(SmarterModel):
+    """One of the questions in the session's history, whose ``smarter_content_choice`` key says what it is."""
+
+    smarter_content_choice: PromptChatApiContentChoice
+
+
+class PromptChatApiCartLine(SmarterModel):
+    """One line of an order's cart: an item, its choices, how many, and what it costs."""
+
+    line_id: int = Field(..., description="The line's id, by which the LLM changes or removes it.")
+    item_id: str = Field(..., description="The item's id in the Catalog.")
+    name: str = Field(..., description="The item's name.")
+    quantity: int = Field(..., description="How many of it.")
+    options: list[str] = Field(
+        default_factory=list, description="The options that it picked, each with its group's name, e.g. Size: Large."
+    )
+    removals: list[str] = Field(default_factory=list, description="The ingredients that it leaves off.")
+    note: str = Field("", description="What the person asked for that no option covers.")
+    unit_price: str = Field(..., description="What one costs, with its options: a decimal, e.g. 16.75.")
+    total: str = Field(..., description="The unit price times the quantity: a decimal.")
+
+
+class PromptChatApiCart(SmarterModel):
+    """
+    An order's cart, which an Interview's cart step fills from a Catalog, and Smarter prices.
+
+    Its amounts are decimals written as strings, e.g. ``33.50``, so that they are exact.
+    """
+
+    currency: str = Field(..., description="The ISO 4217 code of the prices' currency.")
+    lines: list[PromptChatApiCartLine] = Field(default_factory=list, description="The lines, in the order added.")
+    subtotal: str = Field(..., description="The sum of the lines' totals: a decimal.")
+
+
+class PromptChatApiInterviewProgress(SmarterModel):
+    """How far a person is through the LLMClient's Interview: a ``smarter_interview``."""
+
+    name: str = Field(..., description="The Interview's name.")
+    mode: str = Field(
+        ...,
+        description="survey, quiz, order, booking, application, triage, attestation, poll or checklist.",
+    )
+    status: str = Field(..., description="in_progress, finished or timed_out.")
+    answered: int = Field(..., description="The steps that the person has answered.")
+    steps: int = Field(
+        ..., description="The most steps that the Interview has: how many remain depends on the answers."
+    )
+    deadline: str | None = Field(None, description="When a quiz with a time limit must be finished, in ISO 8601.")
+    score: float | None = Field(None, description="The points that a finished quiz's answers earned.")
+    max_score: float | None = Field(None, description="The points of the steps that a quiz asked.")
+    passed: bool | None = Field(None, description="Whether a finished quiz was passed.")
+    cart: PromptChatApiCart | None = Field(None, description="An order's cart, once the person reaches its cart step.")
+
+
+class PromptChatApiExperimentVariant(SmarterModel):
+    """The variant of the LLMClient's A/B test that answered: a ``smarter_experiment``."""
+
+    experiment: str = Field(..., description="The name of the A/B test: the manifest's spec.config.experiment.name.")
+    variant: str = Field(..., description="a, the LLMClient's own settings, or the name of one of the variants.")
+    model: str | None = Field(None, description="The model that wrote the variant's answer.")
+    temperature: float | None = Field(None, description="The temperature of the variant's request.")
+
+
 class PromptChatApiPromptRequest(SmarterModel):
     """The prompt api's request body."""
 
     session_key: str | None = None
     messages: list[PromptChatApiMessage]
+    confirmation: PromptChatApiToolDecision | None = Field(
+        None,
+        description=(
+            "The answer to the tool call that the session's last prompt paused for. A prompt with an answer continues "
+            "that prompt, and its messages are ignored. A prompt without one declines every call that waits."
+        ),
+    )
+    smarter_attachments: list[str] | None = Field(
+        None, description="The tokens of the files that the last of the messages is sent with, once they are ready."
+    )
+    smarter_content_choice_answer: PromptChatApiContentChoiceAnswer | None = Field(
+        None,
+        description=(
+            "The answer to the question that the session's last prompt ended with. A prompt without one skips the "
+            "question."
+        ),
+    )
 
 
 class PromptChatApiLLMClientRequest(PromptChatApiOrmModel):
@@ -315,6 +535,11 @@ class PromptChatApiPromptToolCall(PromptChatApiOrmModel):
     function_args: str | None = None
     request: SmarterJsonType = None
     response: SmarterJsonType = None
+    message_id: str = Field("", description="The smarter_message_id of the LLM's message that made it.")
+    output: str = Field("", description="What the tool returned.")
+    resource_locator: str = Field(
+        "", description="The record locator of the plugin, MCPClient, Extension or Vectorsearch that answered it."
+    )
 
 
 class PromptChatApiPromptPluginUsage(PromptChatApiOrmModel):
@@ -334,6 +559,21 @@ class PromptChatApiPluginSelection(PromptChatApiOrmModel):
     session_key: str | None = None
 
 
+class PromptChatApiFeedback(SmarterModel):
+    """A person's like or dislike of one of the LLM's messages: a ``smarter_feedback``."""
+
+    smarter_message_id: str = Field(..., description="The message's id, which the message has under the same key.")
+    vote: Literal["like", "dislike", "neutral"] | None = Field(
+        ..., description="like, dislike or neutral, or None when the person withdraws their vote."
+    )
+
+
+class PromptChatApiSmarterFeedback(SmarterModel):
+    """A person's feedback, wherever the api sends or returns it."""
+
+    smarter_feedback: PromptChatApiFeedback
+
+
 class PromptChatApiHistory(SmarterModel):
     """
     The chat session's history.
@@ -348,6 +588,19 @@ class PromptChatApiHistory(SmarterModel):
     prompt_plugin_usage_history: list[PromptChatApiPromptPluginUsage] | None = None
     plugin_selector_history: list[PromptChatApiPluginSelection] | None = None
     llmclient_request_history: list[PromptChatApiLLMClientRequest] | None = None
+    feedback: list[PromptChatApiSmarterFeedback] = Field(
+        default_factory=list, description="The person's likes and dislikes of the session's messages."
+    )
+    content_choices: list[PromptChatApiSmarterContentChoice] = Field(
+        default_factory=list,
+        description="The questions with options that the session asked, with the person's answers.",
+    )
+    interview: PromptChatApiInterviewProgress | None = Field(
+        None, description="How far the person is through the LLMClient's Interview, if the session started it."
+    )
+    approval: PromptChatApiToolConfirmation | None = Field(
+        None, description="The tool call that waits for one of the LLMClient's approvers, if one does."
+    )
 
 
 class PromptChatApiMetaData(SmarterModel):
@@ -425,6 +678,9 @@ class PromptChatApiConfigRequest(SmarterModel):
     """The configuration api's request body."""
 
     session_key: str | None = Field(None, description="The chat session's key, or None for a new session.")
+    new_session: bool = Field(
+        False, description="Start a new session, rather than continue an authenticated user's latest one."
+    )
 
 
 class PromptChatApiConfigResponse(PromptChatApiEnvelope):
@@ -441,11 +697,10 @@ class PromptChatApiProviderRequest(SmarterModel):
     content: no ``smarter`` or ``smarter_error`` messages, no ``smarter_*`` fields, no api url or key.
     It can be sent with curl, or pasted into the Prompt Passthrough page. Its messages are the whole
     conversation, including the latest answer, so that a prompt engineer can add the next user
-    message. Its model, temperature, token limit and tools are those of the session's latest
-    prompt, or the LLMClient's, before its first prompt.
+    message. Its model, temperature, token limit and tools are the latest prompt's.
 
-    :meth:`~smarter.resources.llmclients.LLMClients.provider_request` returns it. Fields without a
-    value are left out.
+    A prompt's result includes it, as ``smarter_provider_request``, in the web console's workbench
+    only, whose Smarter Chat saves it as a JSON file. Fields without a value are left out.
     """
 
     model: str | None = Field(None, description="The LLM's model, e.g. gpt-4o-mini.")
@@ -461,10 +716,42 @@ class PromptChatApiProviderRequest(SmarterModel):
     reasoning_effort: str | None = Field(None, description="none, for a model that requires it with tools.")
 
 
-class PromptChatApiProviderRequestResponse(PromptChatApiEnvelope):
-    """The provider request api's response."""
+class PromptChatApiAnthropicMessage(SmarterModel):
+    """
+    A turn of a conversation, in the format of Anthropic's Messages api.
 
-    data: PromptChatApiProviderRequest
+    The api has no system or tool messages: the system prompt is the request's ``system``, an
+    assistant's tool calls are its ``tool_use`` blocks, and the tools' results are ``tool_result``
+    blocks of the user's turn that follows.
+    """
+
+    role: Literal["user", "assistant"] = Field(..., description="Whose turn it is.")
+    content: str | list[SmarterJsonObjectType] = Field(
+        ..., description="The turn's text, or its blocks: text, image, tool_use and tool_result blocks."
+    )
+
+
+class PromptChatApiAnthropicRequest(SmarterModel):
+    """
+    The chat session's conversation, as the body of a request to Anthropic's ``v1/messages`` api.
+
+    It is what Smarter sends to a Provider whose ``api`` is ``anthropic-messages``: the conversation
+    of :class:`PromptChatApiProviderRequest`, translated. Fields without a value are left out.
+    """
+
+    model: str | None = Field(None, description="The LLM's model, e.g. claude-opus-5-5.")
+    max_tokens: int = Field(..., description="The most tokens that the answer may have, which the api requires.")
+    system: str | None = Field(None, description="The system prompt.")
+    messages: list[PromptChatApiAnthropicMessage] = Field(
+        default_factory=list, description="The conversation's turns, the user's and the assistant's in turn."
+    )
+    tools: list[SmarterJsonObjectType] | None = Field(
+        None, description="The tools that the LLM may call: a name, a description and an input_schema each."
+    )
+    tool_choice: SmarterJsonObjectType | None = Field(None, description='{"type": "auto"}, when the request has tools.')
+    output_config: SmarterJsonObjectType | None = Field(
+        None, description='The effort of the answer, e.g. {"effort": "low"}.'
+    )
 
 
 # ------------------------------------------------------------------------------
@@ -522,6 +809,32 @@ class PromptChatApiPromptResult(SmarterModel):
     completion: PromptChatApiCompletion | None = Field(None, description="The LLM's chat completion.")
     plugins: list[str] = Field(default_factory=list, description="The plugins that Smarter selected.")
     tools: list[str] = Field(default_factory=list, description="The functions that the LLM could call.")
+    smarter_provider_request: PromptChatApiAnthropicRequest | PromptChatApiProviderRequest | None = Field(
+        None,
+        description=(
+            "The conversation, after this prompt, as the request body that Smarter sends to the LLM provider, in the "
+            "Provider's own api: OpenAI's Chat Completions, or Anthropic's Messages. In the web console's workbench "
+            "only."
+        ),
+        # Anthropic's request first: it alone requires max_tokens, so an OpenAI request never matches it.
+        union_mode="left_to_right",
+    )
+    confirmation: PromptChatApiToolConfirmation | None = Field(
+        None,
+        description=(
+            "The tool call that the prompt paused for, until the user allows or denies it with the session's next "
+            "prompt."
+        ),
+    )
+    smarter_content_choice: PromptChatApiContentChoice | None = Field(
+        None, description="The question that the LLM or an Interview asks, which the session's next prompt answers."
+    )
+    smarter_interview: PromptChatApiInterviewProgress | None = Field(
+        None, description="How far the person is through the LLMClient's Interview, if the chat started it."
+    )
+    smarter_experiment: PromptChatApiExperimentVariant | None = Field(
+        None, description="The variant of the LLMClient's split A/B test that answered, if the session is part of one."
+    )
 
     @property
     def assistant_messages(self) -> list[PromptChatApiMessage]:
@@ -554,6 +867,130 @@ class PromptChatApiPromptResponse(PromptChatApiEnvelope):
         See :attr:`PromptChatApiPromptResult.text`.
         """
         return self.data.text
+
+
+# ------------------------------------------------------------------------------
+# the feedback api
+# ------------------------------------------------------------------------------
+
+
+class PromptChatApiFeedbackRequest(PromptChatApiSmarterFeedback):
+    """The feedback api's request body: a person's vote on one of the LLM's messages, which replaces their last."""
+
+    session_key: str | None = Field(
+        None, description="The chat session's key, unless the session_key query parameter has it."
+    )
+
+
+class PromptChatApiPickRequest(SmarterModel):
+    """The feedback api's request body for a side-by-side pair: the person's pick, which is final."""
+
+    session_key: str | None = Field(
+        None, description="The chat session's key, unless the session_key query parameter has it."
+    )
+    smarter_content_choice_answer: PromptChatApiContentChoiceAnswer = Field(
+        ..., description="The pick, whose smarter_message_id is that of the message that shows the pair."
+    )
+
+
+class PromptChatApiForgetRequest(SmarterModel):
+    """
+    The feedback api's request body that asks the LLMClient to forget the visitor.
+
+    It deletes the visitor's profile, and the facts that the LLMClient remembers about them. Their
+    chat sessions and votes stay, and no longer name them.
+    """
+
+    session_key: str | None = Field(
+        None, description="The chat session's key, unless the session_key query parameter has it."
+    )
+    smarter_forget_me: Literal[True] = Field(..., description="Always true.")
+
+
+class PromptChatApiSmarterForgotten(SmarterModel):
+    """The answer to a request to forget the visitor."""
+
+    smarter_forgotten: bool = Field(
+        ..., description="True if the LLMClient had a profile of the visitor, which it deleted."
+    )
+
+
+class PromptChatApiFeedbackResponse(PromptChatApiEnvelope):
+    """The feedback api's response: the saved vote, the pair with the person's pick, or whether it forgot them."""
+
+    data: PromptChatApiSmarterFeedback | PromptChatApiSmarterContentChoice | PromptChatApiSmarterForgotten
+
+
+# ------------------------------------------------------------------------------
+# the transcription api
+# ------------------------------------------------------------------------------
+
+
+class PromptChatApiRecording(SmarterModel):
+    """A recording of what a person said into the chat's microphone."""
+
+    data: str = Field(..., description="The recording, base64-encoded: at most about three minutes.")
+    format: Literal["webm", "ogg", "mp4", "m4a", "mp3", "wav"] = Field(..., description="The recording's format.")
+
+
+class PromptChatApiTranscriptionRequest(SmarterModel):
+    """The transcription api's request body: a recording, to turn into text."""
+
+    session_key: str | None = Field(
+        None, description="The chat session's key, unless the session_key query parameter has it."
+    )
+    smarter_transcription: PromptChatApiRecording
+
+
+class PromptChatApiTranscript(SmarterModel):
+    """What a recording says."""
+
+    text: str = Field(..., description="The text.")
+
+
+class PromptChatApiSmarterTranscript(SmarterModel):
+    """The transcription api's data."""
+
+    smarter_transcription: PromptChatApiTranscript
+
+
+class PromptChatApiTranscriptionResponse(PromptChatApiEnvelope):
+    """The transcription api's response: the recording's text."""
+
+    data: PromptChatApiSmarterTranscript
+
+
+# ------------------------------------------------------------------------------
+# the attachment api
+# ------------------------------------------------------------------------------
+
+
+class PromptChatApiAttachmentRequest(SmarterModel):
+    """
+    The attachment api's request body, once a file is uploaded: which files are ready, or which one to delete.
+
+    The upload itself is a form (``multipart/form-data``), whose ``file`` is the file.
+    """
+
+    session_key: str | None = Field(
+        None, description="The chat session's key, unless the session_key query parameter has it."
+    )
+    smarter_attachments: list[str] = Field(
+        default_factory=list, description="The tokens of the files that the chat asks about."
+    )
+    smarter_remove_attachment: str | None = Field(None, description="The token of a file to delete.")
+
+
+class PromptChatApiSmarterAttachments(SmarterModel):
+    """The attachment api's data."""
+
+    smarter_attachments: list[PromptChatApiAttachment]
+
+
+class PromptChatApiAttachmentResponse(PromptChatApiEnvelope):
+    """The attachment api's response: the uploaded file, or the files that the chat asked about."""
+
+    data: PromptChatApiSmarterAttachments
 
 
 # ------------------------------------------------------------------------------
@@ -591,24 +1028,41 @@ __all__ = [
     "CHAT_CONTRACT_V2",
     "CHAT_CONTRACT_V2_CAPABILITY",
     "LLM_MESSAGE_ROLES",
+    "PromptChatApiAnthropicMessage",
+    "PromptChatApiAnthropicRequest",
+    "PromptChatApiAttachment",
+    "PromptChatApiAttachmentRequest",
+    "PromptChatApiAttachmentResponse",
     "PromptChatApiAudioPart",
+    "PromptChatApiCart",
+    "PromptChatApiCartLine",
     "PromptChatApiChoice",
     "PromptChatApiCompletion",
     "PromptChatApiConfig",
     "PromptChatApiConfigRequest",
     "PromptChatApiConfigResponse",
+    "PromptChatApiContentChoice",
+    "PromptChatApiContentChoiceAnswer",
+    "PromptChatApiContentChoiceOption",
     "PromptChatApiContentPart",
     "PromptChatApiEnvelope",
     "PromptChatApiErrorBody",
     "PromptChatApiErrorResponse",
+    "PromptChatApiExperimentVariant",
     "PromptChatApiExtensionList",
-    "PromptChatApiFileRef",
+    "PromptChatApiFeedback",
+    "PromptChatApiFeedbackRequest",
+    "PromptChatApiFeedbackResponse",
+    "PromptChatApiFeedbackSettings",
     "PromptChatApiFilePart",
+    "PromptChatApiFileRef",
+    "PromptChatApiForgetRequest",
     "PromptChatApiFunctionCall",
     "PromptChatApiHistory",
     "PromptChatApiImagePart",
     "PromptChatApiImageUrl",
     "PromptChatApiInputAudio",
+    "PromptChatApiInterviewProgress",
     "PromptChatApiJournalMetadata",
     "PromptChatApiLLMClient",
     "PromptChatApiLLMClientExtension",
@@ -618,6 +1072,7 @@ __all__ = [
     "PromptChatApiMessage",
     "PromptChatApiMetaData",
     "PromptChatApiOrmModel",
+    "PromptChatApiPickRequest",
     "PromptChatApiPluginList",
     "PromptChatApiPluginMeta",
     "PromptChatApiPluginSelection",
@@ -629,12 +1084,22 @@ __all__ = [
     "PromptChatApiPromptResult",
     "PromptChatApiPromptToolCall",
     "PromptChatApiProviderRequest",
-    "PromptChatApiProviderRequestResponse",
+    "PromptChatApiRecording",
     "PromptChatApiRefusalPart",
+    "PromptChatApiSmarterAttachments",
+    "PromptChatApiSmarterContentChoice",
+    "PromptChatApiSmarterFeedback",
+    "PromptChatApiSmarterForgotten",
+    "PromptChatApiSmarterTranscript",
     "PromptChatApiStyleSection",
     "PromptChatApiStyles",
     "PromptChatApiTextPart",
     "PromptChatApiTokenDetails",
     "PromptChatApiToolCall",
+    "PromptChatApiToolConfirmation",
+    "PromptChatApiToolDecision",
+    "PromptChatApiTranscript",
+    "PromptChatApiTranscriptionRequest",
+    "PromptChatApiTranscriptionResponse",
     "PromptChatApiUsage",
 ]

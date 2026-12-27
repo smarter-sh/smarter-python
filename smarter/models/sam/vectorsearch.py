@@ -1,11 +1,8 @@
 """
-SAM model of the ``Vectorsearch`` kind, generated from the Smarter Project's JSON Schema.
+Vectorsearch: A tool that searches a Vectorstore's documents by meaning, and gives the LLM the passages that it finds.
 
-Do not edit: run ``scripts/generate_sam_models.py``. See :mod:`smarter.models.sam`.
+See `Vectorsearch <https://docs.smarter.sh/smarter-resources/smarter-vectorsearch.html>`__ in the Smarter documentation.
 """
-
-# The docstrings are the schema's descriptions, and the enum members are its values, as is.
-# pylint: disable=line-too-long,invalid-name
 
 from __future__ import annotations
 
@@ -13,30 +10,49 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any
 
-from pydantic import Field, PositiveInt
+from pydantic import ConfigDict, Field, PositiveInt
 
 from smarter.models.sam.base import SAMModel
 
 
 class SAMDependency(SAMModel):
-    """A resource that depends on the resource that a manifest describes."""
+    """
+    A reference to a dependent resource, in the ``status.dependencies`` of a manifest.
+
+    A resource can't be deleted while other resources refer to it. ``status.dependencies`` lists them. For example, if
+    the LLMClient ``support_bot`` lists the Guardrail ``pii_redactor`` in its ``spec.guardrails``, then ``describe``
+    returns the Guardrail with the dependency ``{"kind": "LLMClient", "name": "support_bot"}``. To delete the Guardrail,
+    first remove it from the LLMClient's manifest, or delete the LLMClient.
+
+    The list contains only the resources that the caller may read. A deletion can therefore fail although the list is
+    empty, because a resource in another account refers to this one.
+
+    **Fields**
+
+    - ``kind``: the dependent resource's SAM kind.
+    - ``name``: the dependent resource's name.
+    """
 
     kind: str = Field(..., title="Kind")
     """
-    Kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient.
+    The dependent resource's SAM kind, e.g. LLMClient.
 
     Read only.
     """
     name: str = Field(..., title="Name")
     """
-    Name[String]: The name of the resource that depends on this resource.
+    The dependent resource's name, e.g. support_bot.
 
     Read only.
     """
 
 
 class SAMVectorsearchMetadata(SAMModel):
-    """Smarter API Vectorsearch Manifest - Metadata class."""
+    """
+    The ``metadata`` of a Vectorsearch.
+
+    An LLMClient lists the search by ``name`` in its ``spec``.
+    """
 
     annotations: dict[str, str] | None = Field(
         None,
@@ -49,70 +65,77 @@ class SAMVectorsearchMetadata(SAMModel):
     A key is an optional DNS-subdomain prefix that names its owner, then a slash and a name of one or more slash-separated segments, e.g. 'acme.com/crm-account-id'. The prefix 'smarter.sh' and its subdomains are reserved for the Smarter Project. Values are strings: unquoted YAML scalars such as true, 42 or dates are converted to strings, and structured data belongs in a JSON string. All annotations together are limited to 256 KiB. The list of one-key maps of older manifests, e.g. [{'acme.com/crm-account-id': 'A-10042'}], is also accepted.
     """
     description: str | None = Field(..., title="Description")
-    """
-    The description for this resource.
-
-    Be brief. Keep it under 255 characters.
-    """
+    """The purpose of the resource, in fewer than 255 characters."""
     name: str = Field(..., title="Name")
-    """The camelCase name of the manifest resource."""
+    """
+    The name of the resource, in snake case, e.g. support_bot.
+
+    At most 50 characters.
+    """
     tags: list[str] | None = Field(None, title="Tags")
     """
-    The tags of the manifest.
+    Labels for categorizing and finding resources.
 
-    Used for generic resource categorization and search. Example: ['tag1', 'tag2']
+    Example: ['support', 'english'].
     """
     version: str | None = Field(..., title="Version")
-    """
-    The semantic version of the manifest.
+    """The author's own version of the manifest, as a semantic version, e.g. 0.1.0."""
 
-    Example: 0.1.0
+
+class Sharing(Enum):
     """
+    Who may see the resource: private or shared.
+
+    A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.
+    """
+
+    private = "private"
+    shared = "shared"
 
 
 class SAMVectorsearchStatus(SAMModel):
-    """Smarter API Vectorsearch Manifest - Status class."""
+    """The owner of a Vectorsearch, as ``smarter describe`` reports it."""
 
     accountNumber: str = Field(..., title="Accountnumber")
     """
-    Vectorsearch.status.account_number: The account owner of this Vectorsearch.
+    The account number of the Vectorsearch's owner.
 
     Read only.
     """
     created: datetime = Field(..., title="Created")
     """
-    The date in which this resource was created.
+    When the resource was created.
 
     Read only.
     """
     dependencies: list[SAMDependency] | None = Field(None, title="Dependencies")
     """
-    Dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted.
+    The resources that refer to this one.
 
-    Lists only the resources that you can read. Read only.
+    It can't be deleted until each of them is deleted, or no longer refers to it. Lists only the resources that you can read. Read only.
     """
     modified: datetime = Field(..., title="Modified")
     """
-    The date in which this resource was most recently changed.
+    When the resource was last changed.
 
     Read only.
     """
     recordLocator: str = Field(..., title="Recordlocator")
     """
-    RecordLocator[String]: An optional identifier used to locate the resource record associated with this manifest.
+    The resource's unique identifier in Smarter's reports and logs.
 
     Read only.
     """
     username: str = Field(..., title="Username")
     """
-    Vectorsearch.status.username: The Smarter user who created this Vectorsearch.
+    The username of the Vectorsearch's owner.
 
     Read only.
     """
 
 
 class VectorsearchSearchType(Enum):
-    """Supported retrieval strategies for a Vectorsearch query."""
+    """How a Vectorsearch chooses the passages that it returns."""
 
     similarity = "similarity"
     similarity_score_threshold = "similarity_score_threshold"
@@ -120,73 +143,75 @@ class VectorsearchSearchType(Enum):
 
 
 class SAMVectorsearchSpecConfig(SAMModel):
-    """Smarter API Vectorsearch Manifest Vectorsearch.spec.config."""
+    """The Vectorstore that is searched, and which of its passages are returned."""
 
     auth_secret_name: str | None = Field(None, title="Auth Secret Name")
-    """Optional name of the Secret used to authenticate against the Vectorstore, if required."""
+    """The name of the Secret that holds the credential for the Vectorstore, if it requires one."""
     fetch_k: PositiveInt | None = Field(None, title="Fetch K")
     """
-    Number of candidate documents to fetch before MMR re-ranking.
+    The number of passages to fetch before they are re-ranked for diversity.
 
-    Only valid when search_type='mmr'.
+    Only with the search_type mmr.
     """
     is_enabled: bool | None = Field(True, title="Is Enabled")
-    """Whether this Vectorsearch is active and eligible to be queried."""
+    """Whether the Vectorsearch can be used."""
     k: PositiveInt | None = Field(4, title="K")
-    """Number of top results to return from the search."""
+    """The number of passages that a search returns."""
     lambda_mult: Annotated[float, Field(ge=0.0, le=1.0)] | None = Field(None, title="Lambda Mult")
     """
-    Diversity vs.
+    The balance between diversity and relevance, from 0, the most diverse, to 1, the most relevant.
 
-    relevance trade-off for MMR (0.0=max diversity, 1.0=max relevance). Only valid when search_type='mmr'.
+    Only with the search_type mmr.
     """
     metadata_filter: dict[str, Any] | None = Field(None, title="Metadata Filter")
-    """Optional metadata filter applied to the Vectorstore query, e.g. {'source': 'faq'}."""
+    """The metadata that a passage must have to be returned, e.g. {'source': 'faq'}."""
     score_threshold: Annotated[float, Field(ge=0.0, le=1.0)] | None = Field(None, title="Score Threshold")
     """
-    Minimum relevance score a result must meet to be included.
+    The lowest relevance score at which a passage is returned.
 
-    Only valid when search_type='similarity_score_threshold'.
+    Only with the search_type similarity_score_threshold.
     """
     search_type: VectorsearchSearchType | None = VectorsearchSearchType.similarity
-    """The retrieval strategy to use when querying the Vectorstore."""
+    """How passages are chosen: by similarity, by similarity above a threshold, or by maximal marginal relevance (mmr), which avoids near-duplicates."""
     vectorstore_name: str = Field(..., title="Vectorstore Name")
-    """The name of the locally-hosted Vectorstore this search queries against."""
+    """The name of the Vectorstore to search."""
 
 
 class SAMVectorsearchSpec(SAMModel):
-    """Smarter API Vectorsearch Manifest Vectorsearch.spec."""
+    """The ``spec`` of a Vectorsearch manifest, whose ``config`` defines the search."""
 
     config: SAMVectorsearchSpecConfig
+    """The Vectorstore to search, and which of its passages to return."""
+    sharing: Sharing | None = Field(None, title="Sharing")
     """
-    Vectorsearch.spec.config[object].
+    Who may see the resource: private or shared.
 
-    The configuration for the Vectorsearch.
+    A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.
     """
 
 
 class SAMVectorsearch(SAMModel):
-    """Smarter API Manifest - Vectorsearch."""
+    """The manifest of a Vectorsearch: a tool that searches a Vectorstore's documents by meaning."""
 
+    model_config = ConfigDict(
+        json_schema_extra={
+            "externalDocs": {
+                "description": "The documentation of Vectorsearch.",
+                "url": "https://docs.smarter.sh/smarter-resources/smarter-vectorsearch.html",
+            }
+        },
+    )
     apiVersion: str = Field(..., title="Apiversion")
-    """
-    ApiVersion[String]: Required.
-
-    The API version of the AbstractSAMBase.
-    """
+    """The version of the manifest's format: smarter.sh/v1."""
     kind: str = Field(..., title="Kind")
-    """
-    Kind[String]: Required.
-
-    The kind of resource described by the manifest.
-    """
+    """The kind of resource that the manifest declares."""
     metadata: SAMVectorsearchMetadata
-    """Vectorsearch.metadata[obj]: Required, the Vectorsearch metadata."""
+    """The name, description, version, tags and annotations of the Vectorsearch."""
     spec: SAMVectorsearchSpec
-    """Vectorsearch.spec[obj]: Required, the Vectorsearch specification."""
+    """The settings of the Vectorsearch."""
     status: SAMVectorsearchStatus | None = None
     """
-    Vectorsearch.status[obj]: Optional, Read-only.
+    What Smarter reports about the Vectorsearch.
 
-    Stateful status information about the Vectorsearch.
+    Read only: it is ignored when a manifest is applied.
     """

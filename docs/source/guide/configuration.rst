@@ -24,7 +24,7 @@ API keys
 --------
 
 An API key belongs to a user of an account, and the SDK can do whatever that user can do. Create
-one in the web console, or with a ``SmarterAuthToken`` manifest. See
+one in the web console, or with an ``AuthToken`` manifest. See
 `Authentication <https://docs.smarter.sh/en/latest/smarter-framework/smarter-api/authentication.html>`__. Keep it out of your source code: use an
 environment variable or a secret manager.
 
