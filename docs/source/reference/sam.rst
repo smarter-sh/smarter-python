@@ -18,10 +18,16 @@ Every kind
    sam/account
    sam/apiconnection
    sam/apiplugin
+   sam/authtoken
    sam/budget
+   sam/catalog
    sam/customdomain
+   sam/database
+   sam/filelibraryplugin
+   sam/filestore
    sam/guardrail
    sam/imagesearchplugin
+   sam/interview
    sam/llmclient
    sam/llmhost
    sam/llmhostcompute
@@ -36,6 +42,7 @@ Every kind
    sam/smarterauthtoken
    sam/sqlconnection
    sam/sqlplugin
+   sam/staticplugin
    sam/user
    sam/vectorsearch
    sam/vectorstore

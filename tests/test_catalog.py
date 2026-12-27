@@ -45,6 +45,9 @@ class TestCatalog(SmarterTestBase):
         self.route("POST", "cli/apply/", json_body={"message": "applied"})
         manifest = {"kind": "ApiPlugin", "metadata": {"name": "p"}, "spec": {}}
         self.assertEqual(self.client.plugins.apply(manifest).message, "applied")
+        for kind in ("StaticPlugin", "Plugin", "FileLibraryPlugin"):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.client.plugins.apply({**manifest, "kind": kind}).message, "applied")
         with self.assertRaises(SmarterValueError):
             self.client.plugins.apply({**manifest, "kind": "Secret"})
 

@@ -3,7 +3,7 @@ Generate the SDK's SAM models from the Smarter Project's committed JSON Schemas.
 
 The platform's SAM (Smarter Application Manifest) models are Pydantic models that depend on Django,
 so the SDK cannot import them. The platform commits each kind's JSON Schema, generated from those
-models, and an example manifest of each kind, in ``smarter/smarter/apps/api/v1/contract/sam/``.
+models, and an example manifest of each kind, in ``smarter/smarter/apps/backoffice/api/v1/contract/sam/``.
 ``scripts/sync-contracts.sh`` copies them into ``tests/data/sam/``. This script:
 
 1. generates ``smarter/models/sam/<kind>.py`` from each kind's schema with
@@ -25,25 +25,41 @@ import subprocess  # nosec B404 - runs datamodel-codegen, with fixed arguments
 import sys
 from pathlib import Path
 
+from smarter_types import SAMKinds
+
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "tests" / "data" / "sam"
 PACKAGE = ROOT / "smarter" / "models" / "sam"
 
 HEADER = '''"""
-SAM model of the ``{kind}`` kind, generated from the Smarter Project's JSON Schema.
+{kind}: {summary}
 
-Do not edit: run ``scripts/generate_sam_models.py``. See :mod:`smarter.models.sam`.
+See `{kind} <{docs_url}>`__ in the Smarter documentation.
 """
-
-# The docstrings are the schema's descriptions, and the enum members are its values, as is.
-# pylint: disable=line-too-long,invalid-name
 '''
+"""The start of each kind's module, with the kind's own summary and documentation page from smarter-types."""
 
 CONSTRAINED = re.compile(r"\bcon(int|float|str)\(((?:[^()\"]|\"[^\"]*\")*)\)")
 """A constrained type, e.g. ``conint(ge=0)``, whose arguments may hold a quoted pattern."""
 
 CONSTRAINED_IMPORTS = re.compile(r", (?:conint|confloat|constr)\b")
 """The constrained types' names in the generated ``from pydantic import`` line."""
+
+DOC_LINK = re.compile(r":doc:`([^`<]+?) *</([^`>]+)>`")
+"""A link to a page of the platform's documentation, e.g. ``:doc:`ADR-043 </adr/043-name-resolution>```."""
+
+DOCS_SITE = "https://docs.smarter.sh"
+"""The platform's documentation site, which the SDK's own documentation links to."""
+
+
+def link_to_docs_site(text: str) -> str:
+    """
+    Rewrite each link to a page of the platform's documentation as a link to that page's url.
+
+    :param text: a generated module.
+    :returns: the module, whose links also work in the SDK's documentation.
+    """
+    return DOC_LINK.sub(rf"`\1 <{DOCS_SITE}/\2.html>`__", text)
 
 
 def annotate_constraints(text: str) -> str:
@@ -101,6 +117,8 @@ def generate(kind: str) -> None:
             "--use-schema-description",
             "--use-field-description",
             "--use-standard-collections",
+            # a list's constrained items are Annotated[str, ...], rather than a RootModel of their own.
+            "--collapse-root-models",
             "--use-double-quotes",
             "--disable-timestamp",
             # an enum field's default is its member, e.g. AuthType.none, rather than the string "none".
@@ -120,8 +138,10 @@ def generate(kind: str) -> None:
     lines = text.splitlines()
     while lines and lines[0].startswith("#"):
         lines.pop(0)
-    body = annotate_constraints("\n".join(lines).strip("\n"))
-    output.write_text(HEADER.format(kind=kind) + "\n" + body + "\n")
+    body = link_to_docs_site(annotate_constraints("\n".join(lines).strip("\n")))
+    sam_kind = SAMKinds(kind)
+    header = HEADER.format(kind=kind, summary=sam_kind.summary, docs_url=sam_kind.docs_url)
+    output.write_text(header + "\n" + body + "\n")
     print(f"generated {output.relative_to(ROOT)}")
 
 

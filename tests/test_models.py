@@ -8,9 +8,11 @@ from pathlib import Path
 from smarter.core.exceptions import SmarterValueError
 from smarter.models.base import SmarterResource
 from smarter.models.chat import (
+    PromptChatApiAnthropicRequest,
     PromptChatApiMessage,
     PromptChatApiPromptResponse,
     PromptChatApiPromptResult,
+    PromptChatApiProviderRequest,
 )
 from smarter.models.manifest import KindInfo, Manifest, ManifestList
 from smarter.models.react import ReactAppAssets, ViteManifest
@@ -123,6 +125,18 @@ class TestChatModels(unittest.TestCase):
         self.assertTrue(response.text)
         self.assertTrue(response.data.assistant_messages)
         self.assertEqual(PromptChatApiPromptResult(status=200).text, "")
+
+    def test_provider_request(self):
+        """A prompt's provider request is read in the api that it is in: OpenAI's, or Anthropic's."""
+        messages = [{"role": "user", "content": "hi"}]
+        for request, model in (
+            ({"model": "gpt-4o-mini", "messages": messages, "max_completion_tokens": 10}, PromptChatApiProviderRequest),
+            ({"model": "gpt-4o-mini", "messages": messages}, PromptChatApiProviderRequest),
+            ({"model": "claude-opus-5-5", "messages": messages, "max_tokens": 10}, PromptChatApiAnthropicRequest),
+        ):
+            with self.subTest(request=request):
+                result = PromptChatApiPromptResult.model_validate({"status": 200, "smarter_provider_request": request})
+                self.assertIsInstance(result.smarter_provider_request, model)
 
 
 class TestReactModels(unittest.TestCase):

@@ -83,14 +83,9 @@ class TestContracts(unittest.TestCase):
         """The platform's example of every version 2 contract model parses as the SDK's model."""
         examples = load("chat-contract.example.json")
         models = mirrored(chat)
-        # the models that the platform has removed, which the SDK no longer mirrors. The next contract sync
-        # removes them from the examples, and this test then fails until they are removed from this set.
-        removed = {"PromptChatApiProviderRequestResponse"}
-        for name in removed:
-            self.assertIn(name, examples, f"{name} is gone from the platform's examples: remove it from removed.")
         parsed = 0
         for name, example in examples.items():
-            if name.endswith("V1") or name in removed:
+            if name.endswith("V1"):
                 continue
             with self.subTest(model=name):
                 self.assertIn(name, models)
@@ -111,7 +106,25 @@ class TestOpenApiContract(SmarterTestBase):
         "llmclient_customdomain_retrieve",
         "llmclient_extension_retrieve",
         "provider_model",
-        "llmclient_provider_request",
+        "llmclient_attachments",
+        "llmclient_feedback",
+        "llmclient_transcription",
+        "mcpclient_pins",
+        "mcpclient_pin_decision",
+        "appbuilder_connect",
+        "appbuilder_disconnect",
+        "appbuilder_next",
+        "appbuilder_result",
+        "appbuilder_sync",
+        "appbuilder_project_apply",
+        "appbuilder_project_cancel_team",
+        "appbuilder_project_create",
+        "appbuilder_project_events",
+        "appbuilder_project_file",
+        "appbuilder_project_list",
+        "appbuilder_project_rename",
+        "appbuilder_project_retrieve",
+        "appbuilder_project_save_secret",
     }
     """
     The operations that the SDK doesn't call.
@@ -120,9 +133,9 @@ class TestOpenApiContract(SmarterTestBase):
     an LLMClient, or of one model of a Provider, whose lists it reads instead. And the cli's documents
     command, which lists, adds or removes the documents of a Vectorstore: the SDK doesn't cover it yet.
 
-    ``llmclient_provider_request`` is the provider-request route, which the platform has removed: a prompt's
-    result now carries the request, as ``smarter_provider_request``. The next contract sync removes it from
-    the document, and this test then fails until it is removed from this set.
+    Nor does it cover App Builder's api and the cli's app commands, a chat's attachments, feedback and
+    transcription, and an MCPClient's pinned definitions yet. :mod:`smarter.models.chat` has the models of the
+    chat's three.
     """
 
     def setUp(self):

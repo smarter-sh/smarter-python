@@ -22,6 +22,8 @@
     "language": "EN",
     "timezone": "UTC",
     "currency": "USD",
+    "useSharedResources": true,
+    "hasStudents": false,
     "isActive": true
   },
   {
@@ -47,6 +49,8 @@
     "language": "EN",
     "timezone": null,
     "currency": "USD",
+    "useSharedResources": true,
+    "hasStudents": false,
     "isActive": true
   }
 ]

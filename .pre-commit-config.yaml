@@ -64,7 +64,7 @@ repos:
           - "PyYAML>=6.0,<7"
           - "types-PyYAML"
           - "email-validator>=2.0,<3"
-          - "smarter-types>=0.1,<1"
+          - "smarter-types>=0.14,<1"
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
