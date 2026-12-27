@@ -1,3 +1,10 @@
+## [1.1.2](https://github.com/smarter-sh/smarter-python/compare/v1.1.1...v1.1.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **contracts:** release the sync with smarter 3e782e22d ([#105](https://github.com/smarter-sh/smarter-python/issues/105)) ([90ae50b](https://github.com/smarter-sh/smarter-python/commit/90ae50bcab5ec9368e89306560470fafcc62c9f5)), closes [#87](https://github.com/smarter-sh/smarter-python/issues/87)
+
 ## [1.1.2-alpha.1](https://github.com/smarter-sh/smarter-python/compare/v1.1.1...v1.1.2-alpha.1) (2026-12-08)
 
 
