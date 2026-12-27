@@ -49,7 +49,7 @@ codespell==2.4.3
     # via -r requirements/in/local.in
 coverage[toml]==7.17.0
     # via -r requirements/in/local.in
-datamodel-code-generator==0.104.0
+datamodel-code-generator==0.116.0
     # via
     #   -c requirements/in/constraints.in
     #   -r requirements/in/local.in
@@ -72,7 +72,7 @@ filelock==4.2.4
     # via
     #   python-discovery
     #   virtualenv
-flake8==7.4.1
+flake8==7.5.0
     # via -r requirements/in/local.in
 genson==1.4.0
     # via datamodel-code-generator
@@ -168,7 +168,7 @@ pip-tools==7.6.2
     # via
     #   -c requirements/in/constraints.in
     #   -r requirements/in/local.in
-platformdirs==4.14.0
+platformdirs==4.16.0
     # via
     #   black
     #   virtualenv
@@ -176,7 +176,7 @@ pre-commit==4.7.0
     # via -r requirements/in/local.in
 pycodestyle==2.15.0
     # via flake8
-pydantic==2.14.2
+pydantic==2.14.4
     # via
     #   -c requirements/in/constraints.in
     #   -r requirements/in/base.in
@@ -307,7 +307,7 @@ typing-inspection==0.4.5
     # via
     #   pydantic
     #   pydantic-settings
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   id
     #   requests
