@@ -10,10 +10,10 @@ JSON against a Pydantic model.
 import logging
 import random
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from functools import lru_cache
-from typing import Any, Optional, TypeVar, Union
+from typing import Any, TypeVar, Union
 
 import httpx
 from pydantic import TypeAdapter, ValidationError
@@ -33,6 +33,7 @@ from .exceptions import (
     ConflictError,
     InternalServerError,
     NotFoundError,
+    PaymentRequiredError,
     PermissionDeniedError,
     RateLimitError,
     UnprocessableEntityError,
@@ -44,10 +45,13 @@ logger = logging.getLogger("smarter.client")
 
 T = TypeVar("T")
 
-QueryParamValue = Union[str, int, float, bool, None]
+QueryParamScalar = Union[str, int, float, bool, None]
+"""One value of a query parameter."""
+
+QueryParamValue = Union[QueryParamScalar, Sequence[QueryParamScalar]]
 """A query parameter's value.
 
-None leaves the parameter out.
+None leaves the parameter out, and a list or tuple repeats it once per value.
 """
 
 USER_AGENT = f"smarter-python/{__version__}"
@@ -69,6 +73,7 @@ A longer ``Retry-After`` is not waited for.
 STATUS_ERRORS: dict[int, type[APIStatusError]] = {
     400: BadRequestError,
     401: AuthenticationError,
+    402: PaymentRequiredError,
     403: PermissionDeniedError,
     404: NotFoundError,
     409: ConflictError,
@@ -98,7 +103,7 @@ def parse_body(response: httpx.Response) -> object:
         return response.text
 
 
-def journal_error(body: object) -> Optional[SAMJournalApiErrorBody]:
+def journal_error(body: object) -> SAMJournalApiErrorBody | None:
     """
     The Smarter Journal error of a response body, if it is a journaled error response.
 
@@ -113,7 +118,7 @@ def journal_error(body: object) -> Optional[SAMJournalApiErrorBody]:
         return None
 
 
-def error_message(response: httpx.Response, body: object, error: Optional[SAMJournalApiErrorBody]) -> str:
+def error_message(response: httpx.Response, body: object, error: SAMJournalApiErrorBody | None) -> str:
     """
     A human-readable message for an error response.
 
@@ -158,7 +163,7 @@ def is_retryable(response: httpx.Response) -> bool:
     """
     True if a failed response may succeed when the request is sent again.
 
-    A 503 is retried only when it is not a journaled response. The Smarter platform itself answers
+    A 503 is retried only when it is not a journaled response. The Smarter Project itself answers
     503 for a resource that is not ready (e.g. ``SAMBrokerErrorNotReady``), which a retry won't
     change, whereas a 503 from a load balancer or proxy means the platform is briefly unavailable.
 
@@ -172,7 +177,7 @@ def is_retryable(response: httpx.Response) -> bool:
     return False
 
 
-def retry_delay(attempt: int, response: Optional[httpx.Response] = None) -> float:
+def retry_delay(attempt: int, response: httpx.Response | None = None) -> float:
     """
     Seconds to wait before a retry: the response's ``Retry-After``, or exponential backoff with jitter.
 
@@ -191,20 +196,35 @@ def retry_delay(attempt: int, response: Optional[httpx.Response] = None) -> floa
     return min(0.5 * 2**attempt, 8.0) * (1 - 0.25 * random.random())  # nosec B311 - jitter, not security
 
 
-def query_params(params: Optional[Mapping[str, QueryParamValue]]) -> dict[str, str]:
+def query_param(value: QueryParamScalar) -> str:
+    """
+    One query parameter's value as a string: a boolean as ``true`` or ``false``.
+
+    :param value: The value, which is not None.
+    :returns: The text that httpx sends.
+    """
+    return ("true" if value else "false") if isinstance(value, bool) else str(value)
+
+
+def query_params(params: Mapping[str, QueryParamValue] | None) -> list[tuple[str, QueryParamScalar]]:
     """
     Query parameters as strings: booleans as ``true`` or ``false``, and None values left out.
 
+    A list or tuple value is a repeated parameter, e.g. ``{"annotation": ["a", "!b"]}`` is sent as
+    ``?annotation=a&annotation=!b``.
+
     :param params: The parameters.
-    :returns: The parameters that httpx sends.
+    :returns: The parameters that httpx sends, in order.
     """
     if not params:
-        return {}
-    result: dict[str, str] = {}
+        return []
+    result: list[tuple[str, QueryParamScalar]] = []
     for key, value in params.items():
-        if value is None:
-            continue
-        result[key] = ("true" if value else "false") if isinstance(value, bool) else str(value)
+        # a list or tuple repeats the parameter; a string is one value, though it is a Sequence too.
+        values: Sequence[QueryParamScalar] = (
+            value if isinstance(value, (list, tuple)) else [value]  # type: ignore[list-item]
+        )
+        result.extend((key, query_param(item)) for item in values if item is not None)
     return result
 
 
@@ -222,8 +242,8 @@ class SmarterHttpClient:
         self,
         config: ClientConfig,
         *,
-        default_headers: Optional[Mapping[str, str]] = None,
-        http_client: Optional[httpx.Client] = None,
+        default_headers: Mapping[str, str] | None = None,
+        http_client: httpx.Client | None = None,
     ) -> None:
         self.config = config
         self._owns_http_client = http_client is None
@@ -251,7 +271,7 @@ class SmarterHttpClient:
             return path
         return self.base_url + path.lstrip("/")
 
-    def headers(self, extra: Optional[Mapping[str, str]] = None) -> dict[str, str]:
+    def headers(self, extra: Mapping[str, str] | None = None) -> dict[str, str]:
         """
         The headers of a request.
 
@@ -274,13 +294,13 @@ class SmarterHttpClient:
         method: str,
         path: str,
         *,
-        params: Optional[Mapping[str, QueryParamValue]] = None,
+        params: Mapping[str, QueryParamValue] | None = None,
         json: object = None,
-        content: Union[str, bytes, None] = None,
-        files: Optional[Mapping[str, Any]] = None,
-        data: Optional[Mapping[str, Any]] = None,
-        headers: Optional[Mapping[str, str]] = None,
-        timeout: Optional[float] = None,
+        content: str | bytes | None = None,
+        files: Mapping[str, Any] | Sequence[tuple[str, Any]] | None = None,
+        data: Mapping[str, Any] | None = None,
+        headers: Mapping[str, str] | None = None,
+        timeout: float | None = None,
     ) -> httpx.Request:
         """
         Build a request.
@@ -301,31 +321,34 @@ class SmarterHttpClient:
             timeout=timeout if timeout is not None else self.config.timeout,
         )
 
-    def send(self, request: httpx.Request, *, stream: bool = False) -> httpx.Response:
+    def send(self, request: httpx.Request, *, stream: bool = False, max_retries: int | None = None) -> httpx.Response:
         """
         Send a request, with retries, and raise for an error status.
 
         :param request: The request.
         :param stream: True to return before the body is read, for Server-Sent Events. The caller
             must close the response.
+        :param max_retries: How many times to retry this request, instead of the client's
+            :attr:`max_retries`, e.g. 0 for a request that must not be sent twice.
         :returns: The successful response.
         :raises APIConnectionError: If no response was received after the retries.
         :raises APITimeoutError: If the request timed out after the retries.
         :raises APIStatusError: For a 4xx or 5xx response, as the status's subclass.
         """
+        retries = self.max_retries if max_retries is None else max_retries
         attempt = 0
         while True:
             started = time.monotonic()
             try:
                 response = self._http_client.send(request, stream=stream)
             except httpx.TimeoutException as e:
-                if attempt < self.max_retries:
+                if attempt < retries:
                     self._wait(attempt, request, reason="timeout")
                     attempt += 1
                     continue
                 raise APITimeoutError(request) from e
             except httpx.TransportError as e:
-                if attempt < self.max_retries:
+                if attempt < retries:
                     self._wait(attempt, request, reason=type(e).__name__)
                     attempt += 1
                     continue
@@ -342,14 +365,14 @@ class SmarterHttpClient:
                 return response
             response.read()
             response.close()
-            if attempt < self.max_retries and is_retryable(response):
+            if attempt < retries and is_retryable(response):
                 self._wait(attempt, request, reason=str(response.status_code), response=response)
                 attempt += 1
                 continue
             raise make_status_error(response)
 
     def _wait(
-        self, attempt: int, request: httpx.Request, *, reason: str, response: Optional[httpx.Response] = None
+        self, attempt: int, request: httpx.Request, *, reason: str, response: httpx.Response | None = None
     ) -> None:
         delay = retry_delay(attempt, response)
         logger.info("retrying %s %s in %.2fs after %s", request.method, request.url, delay, reason)
@@ -361,13 +384,14 @@ class SmarterHttpClient:
         path: str,
         *,
         cast_to: Any,
-        params: Optional[Mapping[str, QueryParamValue]] = None,
+        params: Mapping[str, QueryParamValue] | None = None,
         json: object = None,
-        content: Union[str, bytes, None] = None,
-        files: Optional[Mapping[str, Any]] = None,
-        data: Optional[Mapping[str, Any]] = None,
-        headers: Optional[Mapping[str, str]] = None,
-        timeout: Optional[float] = None,
+        content: str | bytes | None = None,
+        files: Mapping[str, Any] | Sequence[tuple[str, Any]] | None = None,
+        data: Mapping[str, Any] | None = None,
+        headers: Mapping[str, str] | None = None,
+        timeout: float | None = None,
+        max_retries: int | None = None,
     ) -> Any:
         """
         Send a request, and validate its JSON response.
@@ -383,6 +407,8 @@ class SmarterHttpClient:
         :param data: Form fields, for a multipart/form-data body.
         :param headers: Headers for this request.
         :param timeout: The timeout in seconds, instead of the client's.
+        :param max_retries: How many times to retry this request, instead of the client's, e.g. 0 for a
+            request that must not be sent twice.
         :returns: The validated response, an instance of ``cast_to``.
         :raises APIResponseValidationError: If the response does not match ``cast_to``.
         """
@@ -405,7 +431,7 @@ class SmarterHttpClient:
                 mask_secret(self.config.api_key.get_secret_value()),
                 request.content[:2000] if not files else "<multipart>",
             )
-        response = self.send(request)
+        response = self.send(request, max_retries=max_retries)
         body = parse_body(response)
         logger.debug("response %s %s", response.status_code, str(body)[:2000])
         if cast_to is None:
@@ -424,8 +450,8 @@ class SmarterHttpClient:
         path: str,
         *,
         json: object = None,
-        headers: Optional[Mapping[str, str]] = None,
-        timeout: Optional[float] = None,
+        headers: Mapping[str, str] | None = None,
+        timeout: float | None = None,
     ) -> Iterator[Iterator[ServerSentEvent]]:
         """
         Send a request that asks for Server-Sent Events, and iterate its events.
@@ -464,6 +490,7 @@ class SmarterHttpClient:
 
 __all__ = [
     "CLIENT_NAME",
+    "QueryParamScalar",
     "QueryParamValue",
     "SmarterHttpClient",
     "USER_AGENT",
@@ -472,6 +499,7 @@ __all__ = [
     "journal_error",
     "make_status_error",
     "parse_body",
+    "query_param",
     "query_params",
     "retry_delay",
 ]

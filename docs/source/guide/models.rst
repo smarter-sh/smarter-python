@@ -42,15 +42,16 @@ The platform publishes the contracts of its APIs as Pydantic models, and the SDK
      - Platform contract
    * - :mod:`smarter.models.chat`
      - The `Smarter Chat API contract <https://docs.smarter.sh/en/latest/smarter-framework/smarter-chat/api-contract.html>`__, version 2: an LLMClient's
-       configuration (``PromptChatApiConfig``), the prompt API's request and response, and the
-       prompt's progress events.
+       configuration (``PromptChatApiConfig``), the prompt API's request and response, the
+       prompt's progress events, and the request that Smarter sends to the LLM provider
+       (``PromptChatApiProviderRequest``, or ``PromptChatApiAnthropicRequest`` for Anthropic's Messages API).
    * - :mod:`smarter.models.journal`
      - The `Smarter Journal <https://docs.smarter.sh/en/latest/smarter-framework/smarter-api/smarter-journal.html>`__ contract: the envelope of every
        journaled response, its error body, and a journal entry.
    * - :mod:`smarter.models.react`
      - The `Django-React integration <https://docs.smarter.sh/en/latest/smarter-framework/developer-reference/react-integration.html>`__ contract: a
        React app's Vite manifest, and the assets that a template includes, for tools that build React
-       apps for a Smarter platform.
+       apps for a Smarter installation.
 
 The SDK's tests compare the chat and journal mirrors with the platform's committed JSON Schemas
 and examples, and fail when the platform adds a field that the SDK doesn't declare yet.
@@ -60,4 +61,7 @@ REST models
 
 The other modules model the REST API's resources, e.g. :class:`~smarter.models.llmclient.LLMClient`,
 :class:`~smarter.models.guardrail.Guardrail` and :class:`~smarter.models.vectorstore.Vectorstore`.
-Their attributes are snake_case, and they read the API's camelCase fields.
+Their attributes are snake_case, and they read the API's camelCase fields. Every resource has the
+metadata of its manifest (``name``, ``description``, ``version``, ``tags`` and ``annotations``), its
+``manifest_url``, and its ``detail_url``: the page of the web console that shows its manifest, the
+resources that it uses, and those that use it.

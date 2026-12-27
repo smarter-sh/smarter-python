@@ -8,9 +8,11 @@ from pathlib import Path
 from smarter.core.exceptions import SmarterValueError
 from smarter.models.base import SmarterResource
 from smarter.models.chat import (
+    PromptChatApiAnthropicRequest,
     PromptChatApiMessage,
     PromptChatApiPromptResponse,
     PromptChatApiPromptResult,
+    PromptChatApiProviderRequest,
 )
 from smarter.models.manifest import KindInfo, Manifest, ManifestList
 from smarter.models.react import ReactAppAssets, ViteManifest
@@ -30,6 +32,16 @@ class TestBaseModels(unittest.TestCase):
         self.assertEqual(resource.to_dict()["hashedId"], "h")
         self.assertEqual(json.loads(resource.to_json(indent=None))["newField"], 2)
 
+    def test_annotations_and_detail_url(self):
+        """A resource's annotations are a map, also from the legacy list, and it reads detailUrl."""
+        resource = SmarterResource.model_validate(
+            {"id": 1, "name": "a", "annotations": [{"acme.com/a": 1}], "detailUrl": "/dashboard/x/"}
+        )
+        self.assertEqual(resource.annotations, {"acme.com/a": "1"})
+        self.assertEqual(resource.detail_url, "/dashboard/x/")
+        self.assertEqual(SmarterResource.model_validate({"id": 1, "name": "a", "annotations": None}).annotations, {})
+        self.assertEqual(SmarterResource(id=1, name="a").annotations, {})
+
 
 class TestManifest(unittest.TestCase):
     """Test Manifest and ManifestList."""
@@ -42,6 +54,17 @@ class TestManifest(unittest.TestCase):
         for text in ("- a list", "key: [unclosed"):
             with self.subTest(text=text), self.assertRaises(SmarterValueError):
                 Manifest.from_yaml(text)
+
+    def test_unquoted_dates(self):
+        """An unquoted date or time in the YAML is kept as its ISO 8601 string."""
+        text = (
+            "apiVersion: smarter.sh/v1\nkind: LLMClient\n"
+            "metadata:\n  name: x\n  annotations:\n    - example.com/release-date: 2024-06-15\n"
+            "spec:\n  config:\n    at: 2024-06-15 10:30:00\n    sizes: [2024-01-01]\n"
+        )
+        manifest = Manifest.from_yaml(text)
+        self.assertEqual(manifest.metadata.annotations, {"example.com/release-date": "2024-06-15"})
+        self.assertEqual(manifest.spec["config"], {"at": "2024-06-15T10:30:00", "sizes": ["2024-01-01"]})
 
     def test_from_file_and_to_yaml(self):
         """A manifest round-trips through a YAML file, without its status."""
@@ -102,6 +125,18 @@ class TestChatModels(unittest.TestCase):
         self.assertTrue(response.text)
         self.assertTrue(response.data.assistant_messages)
         self.assertEqual(PromptChatApiPromptResult(status=200).text, "")
+
+    def test_provider_request(self):
+        """A prompt's provider request is read in the api that it is in: OpenAI's, or Anthropic's."""
+        messages = [{"role": "user", "content": "hi"}]
+        for request, model in (
+            ({"model": "gpt-4o-mini", "messages": messages, "max_completion_tokens": 10}, PromptChatApiProviderRequest),
+            ({"model": "gpt-4o-mini", "messages": messages}, PromptChatApiProviderRequest),
+            ({"model": "claude-opus-5-5", "messages": messages, "max_tokens": 10}, PromptChatApiAnthropicRequest),
+        ):
+            with self.subTest(request=request):
+                result = PromptChatApiPromptResult.model_validate({"status": 200, "smarter_provider_request": request})
+                self.assertIsInstance(result.smarter_provider_request, model)
 
 
 class TestReactModels(unittest.TestCase):

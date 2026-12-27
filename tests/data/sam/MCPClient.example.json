@@ -2,11 +2,9 @@
   "apiVersion": "smarter.sh/v1",
   "kind": "MCPClient",
   "metadata": {
-    "annotations": [
-      {
-        "smarter.sh/mcpclient/documentation": "https://github.com/github/github-mcp-server"
-      }
-    ],
+    "annotations": {
+      "smarter.sh/mcpclient/documentation": "https://github.com/github/github-mcp-server"
+    },
     "description": "An example MCPClient, for GitHub's MCP server. It offers the LLM the server's read-only tools.",
     "name": "example_mcpclient",
     "tags": [
@@ -26,6 +24,7 @@
       "apiKeyHeader": "X-API-Key",
       "authType": "bearer_token",
       "cacheTtl": 3600,
+      "confirmDestructive": true,
       "credentials": "github_personal_access_token",
       "endpointUrl": "https://api.githubcopilot.com/mcp/",
       "headers": {
@@ -33,9 +32,15 @@
       },
       "includeInstructions": true,
       "isActive": true,
+      "oauth": null,
+      "pinTools": true,
       "priority": 100,
+      "requireApproval": [],
+      "requireConfirmation": [],
+      "sendUserId": false,
       "timeout": 30,
       "transport": "http"
-    }
+    },
+    "sharing": null
   }
 }

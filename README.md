@@ -1,16 +1,18 @@
 # The Smarter Python SDK
 
-[![A project of The Smarter Project](https://img.shields.io/badge/a%20project%20of-The%20Smarter%20Project-2F6FEB)](https://smarter.sh)
-[![CI](https://github.com/smarter-sh/smarter-python/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/smarter-sh/smarter-python/actions/workflows/ci.yml)
+[![A project of The Smarter Project](https://img.shields.io/badge/a%20project%20of-The%20Smarter%20Project-2F6FEB)](https://pypi.org/org/smarter-sh/)
+[![Release](https://github.com/smarter-sh/smarter-python/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/smarter-sh/smarter-python/actions/workflows/release.yml)
 [![codecov](https://codecov.io/gh/smarter-sh/smarter-python/graph/badge.svg)](https://codecov.io/gh/smarter-sh/smarter-python)
 [![Latest Release](https://img.shields.io/github/v/release/smarter-sh/smarter-python?label=release)](https://github.com/smarter-sh/smarter-python/releases)
-[![PyPI](https://img.shields.io/pypi/v/smarter-api?logo=pypi&label=PyPI)](https://pypi.org/project/smarter-api/)
+[![PyPI](https://img.shields.io/pypi/v/smarter-api?logo=pypi&logoColor=white&label=PyPI)](https://pypi.org/project/smarter-api/)
+[![PyPI Downloads](https://img.shields.io/pypi/dm/smarter-api?label=downloads&logo=pypi&logoColor=white)](https://pypi.org/project/smarter-api/)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)](https://www.python.org/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE.txt)
 [![Docs](https://img.shields.io/badge/docs-docs.smarter--python.smarter.sh-blue?logo=readthedocs)](https://docs.smarter-python.smarter.sh/)
+[![Slack](https://img.shields.io/badge/Slack-The%20Smarter%20Project-4A154B?logo=slack&logoColor=white)](https://join.slack.com/t/thesmarterproject/shared_invite/zt-4f0t6v46q-e2c5Of4hS4fBr_XwfQARCw)
 
 `smarter-api` is the official Python SDK of the
-[Smarter platform](https://github.com/smarter-sh/smarter). It is to Smarter what
+[Smarter Project](https://github.com/smarter-sh/smarter). It is to Smarter what
 the `openai` package is to the OpenAI api: one `pip install` gives your Python
 software typed, complete access to your own Smarter installation, whether it
 runs on your laptop or on Kubernetes.
@@ -139,7 +141,7 @@ architecture decision records. The platform's own documentation is at
 
 ## Requirements
 
-Python 3.10 or later, and a Smarter platform to connect to. See the
+Python 3.10 or later, and a Smarter installation to connect to. See the
 [Quick Start Guide](https://docs.smarter.sh/en/latest/smarter-platform/installation/quick-start.html)
 to run one on your laptop.
 
@@ -153,17 +155,20 @@ make coverage       # the unit tests, with a coverage report
 SMARTER_BASE_URL=http://localhost:9357 SMARTER_API_KEY=... make test-live
 make lint           # run the pre-commit hooks on every file
 make sphinx-build   # build the Sphinx docs into docs/build/html
-make sphinx-publish # publish them to docs.smarter-python.smarter.sh
+make sphinx-publish # publish them to docs.smarter-python.smarter.sh (releases do it themselves)
 make build          # build the sdist and wheel, and check them
 make python-requirements  # recompile the pinned requirements/*.txt
 ```
 
 CI runs the hooks, the unit tests on every supported Python version, the docs
-build and a package build, on every push and pull request. Coverage is reported
-to [Codecov](https://codecov.io/gh/smarter-sh/smarter-python). Releases are
-made by the Release workflow with semantic-release, from the conventional
-commit messages (`make release-dry-run` shows the next version), and published
-to PyPI in the same run.
+build and a package build, on every pull request, and on every push to `main`,
+`alpha` and `beta` as the first step of the Release workflow. Coverage is
+reported to [Codecov](https://codecov.io/gh/smarter-sh/smarter-python). When CI
+passes, the Release workflow releases with semantic-release, from the
+conventional commit messages, and publishes to PyPI from `main` (or to TestPyPI
+from `alpha` and `beta`). Once PyPI has a release from `main`, the same
+workflow publishes its documentation to docs.smarter-python.smarter.sh.
+`make release-dry-run` shows the next version.
 
 The agent skills in [skills/](./skills/) describe how this repository is
 developed, tested and documented, for people and for AI coding agents.

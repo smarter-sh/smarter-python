@@ -1,17 +1,19 @@
 """
-Models of the Smarter Journal api contract: the envelope of every journaled response, its error body, and a journal entry.
+Models of the Smarter Journal api contract.
 
-The Smarter platform journals its api responses. Each one carries ``api`` (the api version, e.g.
+The envelope of every journaled response, its error body, and a journal entry.
+
+The Smarter Project journals its api responses. Each one carries ``api`` (the api version, e.g.
 ``smarter.sh/v1``) and ``metadata`` (the command and the resource kind, which the platform calls
 its "thing") beside its own ``data``, ``message`` or ``error``.
 
-These models mirror ``smarter.lib.journal.contract.models`` in the Smarter platform, whose JSON
+These models mirror ``smarter.lib.journal.contract.models`` in the Smarter Project, whose JSON
 Schema is ``journal-contract.schema.json``. The SDK's tests validate the platform's schema against
 them. See ``scripts/sync-contracts.sh``.
 """
 
 from datetime import datetime
-from typing import Generic, Optional, TypeVar
+from typing import Generic, TypeVar
 
 from pydantic import Field
 
@@ -27,9 +29,7 @@ class SAMJournalApiMetadata(SmarterModel):
 
     command: str = Field(..., description="The journal's command, e.g. apply.")
     thing: str = Field(..., description="The journal's thing, e.g. Guardrail. The string 'None' when there is none.")
-    key: Optional[str] = Field(
-        None, description="The key of the response's journal entry, when the journal is enabled."
-    )
+    key: str | None = Field(None, description="The key of the response's journal entry, when the journal is enabled.")
 
 
 class SAMJournalApiErrorBody(SmarterModel):
@@ -39,21 +39,21 @@ class SAMJournalApiErrorBody(SmarterModel):
     """
 
     errorClass: str = Field(..., description="The name of the exception's class, e.g. SAMBrokerErrorNotFound.")
-    stacktrace: Optional[str] = Field(None, description="The server's stack trace, when the platform includes it.")
-    description: Optional[str] = Field(None, description="A human-readable description of the error.")
+    stacktrace: str | None = Field(None, description="The server's stack trace, when the platform includes it.")
+    description: str | None = Field(None, description="A human-readable description of the error.")
     status: int = Field(..., description="The http status.")
     args: SmarterJsonType = Field(None, description="The exception's arguments, or the request's url.")
-    cause: Optional[str] = Field(None, description="The exception's cause.")
-    context: Optional[str] = Field(None, description="The exception's context, or the response's thing and command.")
-    thing: Optional[str] = Field(None, description="The journal's thing, e.g. Guardrail.")
-    command: Optional[str] = Field(None, description="The journal's command, e.g. describe.")
+    cause: str | None = Field(None, description="The exception's cause.")
+    context: str | None = Field(None, description="The exception's context, or the response's thing and command.")
+    thing: str | None = Field(None, description="The journal's thing, e.g. Guardrail.")
+    command: str | None = Field(None, description="The journal's command, e.g. describe.")
 
 
 class SAMJournalApiEnvelope(SmarterModel):
     """The fields that every journaled response adds beside its own data."""
 
     api: str = Field("smarter.sh/v1", description='The api version, e.g. "smarter.sh/v1".')
-    metadata: Optional[SAMJournalApiMetadata] = None
+    metadata: SAMJournalApiMetadata | None = None
 
 
 class SAMJournalApiErrorResponse(SAMJournalApiEnvelope):
@@ -69,14 +69,14 @@ class SmarterJournaledResponse(SAMJournalApiEnvelope, Generic[DataT]):
     ``data`` is typed by the endpoint, e.g. ``SmarterJournaledResponse[WhoAmI]``.
     """
 
-    data: Optional[DataT] = None
-    message: Optional[str] = Field(None, description="A human-readable message, e.g. 'LLMClient calculator applied'.")
+    data: DataT | None = None
+    message: str | None = Field(None, description="A human-readable message, e.g. 'LLMClient calculator applied'.")
 
 
 class SmarterJournalMessage(SAMJournalApiEnvelope):
     """A journaled response that carries only a ``message``, e.g. the response of delete or deploy."""
 
-    message: Optional[str] = None
+    message: str | None = None
 
 
 class JournalEntry(SmarterCamelModel):
@@ -89,8 +89,8 @@ class JournalEntry(SmarterCamelModel):
     """
 
     key: str
-    created_at: Optional[datetime] = None
-    user: Optional[str] = Field(None, description="The username of the caller, or None for an anonymous request.")
+    created_at: datetime | None = None
+    user: str | None = Field(None, description="The username of the caller, or None for an anonymous request.")
     thing: str
     command: str
     status_code: int
@@ -112,6 +112,14 @@ class JournalPagination(SmarterCamelModel):
         "", description="The named filter that narrows the list, e.g. pending, or an empty string for none."
     )
     filters: list[str] = Field(default_factory=list, description="The named filters that the list offers.")
+    tags: list[str] = Field(default_factory=list, description="The tags that every entry of the list has.")
+    annotations: list[str] = Field(
+        default_factory=list,
+        description="The annotation selector's requirements that every entry matches, e.g. acme.com/crm-id=A-1.",
+    )
+    annotation_error: str = Field(
+        "", description="Why the annotation selector is invalid, in which case it is not applied, or an empty string."
+    )
 
 
 class JournalPage(SmarterModel):

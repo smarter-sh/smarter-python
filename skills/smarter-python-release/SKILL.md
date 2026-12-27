@@ -11,7 +11,8 @@ PyPI project. When you change one, consider whether the other should follow.
 
 ## CI (`.github/workflows/ci.yml`)
 
-Runs on every push to `main`, `alpha` and `beta`, and on every pull request:
+Runs on every pull request, and as the first job of every Release run, which
+starts on every push to `main`, `alpha` and `beta`:
 
 | Job         | What it does                                                                               |
 | ----------- | ------------------------------------------------------------------------------------------ |
@@ -62,9 +63,17 @@ commits since the last tag (`smarter-git-commits`):
 
 - `fix` and `perf` make a patch release, `feat` a minor one, a
   `BREAKING CHANGE:` footer a major one. Other types make none.
-- It writes the version into `smarter/__version__.py`, updates
-  `CHANGELOG.md`, commits both as `chore(release): <version> [skip ci]`, tags
-  `v<version>`, and publishes a GitHub release.
+- On `main`, it writes the version into `smarter/__version__.py`
+  (`scripts/write_version.sh`), updates `CHANGELOG.md`, commits both as
+  `chore(release): <version> [skip ci]`, tags `v<version>`, and publishes a
+  GitHub release.
+- **Only `main` commits release files.** A prerelease from `alpha` or `beta`
+  tags the pushed commit as it is, and the `dist` job writes its version before
+  it builds. `release.config.js` leaves out the changelog and git plugins on
+  any branch but `main`. If both branches committed `__version__.py` and
+  `CHANGELOG.md`, each release on `main` and each prerelease on `alpha` would
+  change the same lines, and every pull request from `alpha` to `main` would
+  conflict on them. Don't add a release commit back to prereleases.
 - **Never edit `__version__.py` or `CHANGELOG.md` by hand**, and never write a
   `chore(release)` commit.
 - `main` makes releases. `alpha` and `beta` make prereleases, e.g.
@@ -72,12 +81,18 @@ commits since the last tag (`smarter-git-commits`):
 
 ## The Release workflow (`.github/workflows/release.yml`)
 
-Run by hand, never on push:
+Runs on **every push to `main`, `alpha` and `beta`**: a push to `main` makes a
+release, and a push to `alpha` or `beta` a prerelease. A push whose commits
+since the last tag release nothing (`docs`, `ci`, `build`, `chore`, ...) runs CI
+and stops. semantic-release's own commit ends in `[skip ci]`, so it starts no
+run. Runs are one at a time per branch: a push during a release waits, then
+releases everything since the last tag. It can also be started by hand:
 
 ```console
-make release-dry-run     # gh workflow run release.yml -f dry_run=true: shows the next version
-make release             # the real thing
+make release-dry-run     # gh workflow run release.yml -f dry_run=true: CI, then the next version
+make release             # the same as a push, e.g. to re-run a release
 make release RELEASE_BRANCH=alpha   # a prerelease, to TestPyPI only
+make release-publish TAG=v1.2.3     # publish an existing release that its run failed to publish
 gh run watch
 ```
 
@@ -85,8 +100,9 @@ gh run watch
    is released unless it passes.
 2. `release`: semantic-release, as above. A dry run stops here, and the run's
    summary shows the last and next versions.
-3. `dist`: checks out the new tag, builds, `twine check --strict`, and fails
-   unless `__version__.py` is the release, and `dist/` holds exactly one wheel
+3. `dist`: checks out the new tag, writes the release's version into
+   `__version__.py` (a prerelease's tag doesn't have it), builds,
+   `twine check --strict`, and fails unless `__version__.py` is the release, and `dist/` holds exactly one wheel
    and one sdist of it, named with the PEP 440 spelling
    (`smarter_api-0.6.0a1-py3-none-any.whl`).
 4. `attach`: uploads the distributions to the GitHub release.
@@ -94,11 +110,29 @@ gh run watch
    the variable `PUBLISH_TO_TESTPYPI` is `"true"`. The verify job installs the
    upload back, its dependencies from PyPI and only smarter-api from TestPyPI
    (anyone can upload a look-alike of a dependency there), and checks the
-   installed `smarter.__version__`. Keep its list of dependencies the same as
-   `pyproject.toml`'s.
+   installed `smarter.__version__`. It reads
+   those dependencies from the uploaded package's own metadata
+   (`importlib.metadata.requires`), so there is no list to keep in step with
+   `pyproject.toml`: a hand-written one once missed smarter-types, and the job
+   failed with `ModuleNotFoundError`.
 6. `publish-pypi`, then `verify-pypi`: PyPI, **from `main` only**, when
    `PUBLISH_TO_PYPI` is `"true"`, and only if the rehearsal passed or is off.
    Prereleases from `alpha` and `beta` stop at TestPyPI.
+7. `publish-docs`: once `verify-pypi` passed, and when `PUBLISH_DOCS` is
+   `"true"`, builds the Sphinx site from the release tag (warnings are errors),
+   syncs it to the docs bucket, invalidates CloudFront, and waits until
+   https://docs.smarter-python.smarter.sh/ shows the new version. It runs in
+   the `docs` environment and signs in to AWS with GitHub's OIDC token, as the
+   role in `terraform/docs/github_actions.tf`, which only that environment can
+   assume and which can only sync the bucket and invalidate the distribution.
+   So the site always documents what PyPI serves, and prereleases never reach
+   it. The job is cache-results' `publish-docs`; keep the two the same.
+8. `merge-main`: after a release on `main`, merges `main` into `alpha` and
+   `beta` with a plain merge, so that they have its tag (the next prerelease
+   counts from it) and its release commit. It can't conflict on the release
+   files, which only `main` changes. A conflict in the code fails the job,
+   for a person to resolve: it never picks a side (`-Xtheirs` would silently
+   drop `alpha`'s side of a conflicting hunk).
 
 - Releasing and publishing are **one workflow**, so that a tagged release
   can't miss PyPI. There is no `make publish-*` and no `twine upload`.
@@ -108,9 +142,59 @@ gh run watch
 - Uploads `skip-existing`, so a run that failed after an upload can be run
   again.
 
+- The README's and docs' status badge is the Release workflow's, on `main`:
+  `ci.yml` runs on pushes only inside it.
+
 Secrets: `CODECOV_TOKEN` (coverage), and `PAT` only when `main` is protected
 against `GITHUB_TOKEN`'s pushes. Variables: `PUBLISH_TO_TESTPYPI` and
-`PUBLISH_TO_PYPI`, `"false"` until the trusted publishers are registered.
+`PUBLISH_TO_PYPI`, `"false"` until the trusted publishers are registered;
+`PUBLISH_DOCS`, `"false"` until the publisher role exists; and
+`DOCS_AWS_ROLE_ARN`, `DOCS_BUCKET` and `DOCS_DISTRIBUTION_ID`, which are
+`terraform/docs`' outputs `publisher_role_arn`, `bucket_name` and
+`distribution_id`. They are repository variables, not files, because this
+public repository must not contain an account or distribution id. The `docs`
+environment allows only `main`, as `pypi` does.
+
+## When a release didn't happen
+
+When the user says that a release didn't happen, they mean `main`, PyPI and
+the docs site, unless they say otherwise. A prerelease on `alpha` or TestPyPI
+is not an answer. Work down this list, stop at the first step that explains
+it, and fix it or hand the user the one command or click that does:
+
+1. **Did a Release run start?** `gh run list --workflow release.yml --branch main --limit 5`.
+   A push to `alpha` or `beta` makes a prerelease, which stops at TestPyPI.
+2. **Did CI pass?** `gh run view <id> --log-failed`. Nothing is released
+   unless it does.
+3. **Was anything releasable?**
+   `git log --oneline "$(git describe --tags --abbrev=0 origin/main)"..origin/main`.
+   Only `fix`, `perf`, `feat` and a `BREAKING CHANGE:` footer release;
+   `docs`, `ci`, `build` and `chore` don't. The fix is a commit of the right
+   type, never a hand-made tag or version. `origin/main` is only as fresh
+   as the last fetch: compare it with `gh release list --limit 3`.
+4. **Did it publish?** `gh variable list`: `publish-pypi` is skipped unless
+   `PUBLISH_TO_PYPI` is `"true"`, and waits for `verify-testpypi` when the
+   rehearsal is on. A failed upload can be re-run (`make release`): uploads
+   `skip-existing`.
+   **Tagged on GitHub, but not on PyPI?** If the `Semantic release` job
+   failed after it made the tag and the GitHub release, e.g. GitHub's api
+   answered 500 to the release request (this happened to v1.1.1), every later
+   job was skipped. Running it again releases nothing, because semantic-release
+   finds the tag already there. Publish the existing tag:
+   `make release-publish TAG=v1.2.3` (from `main`; add `RELEASE_BRANCH=alpha`
+   for a prerelease tag). That run checks the tag is a GitHub release of the
+   right kind for the branch, skips semantic-release and `merge-main`, and runs
+   `dist`, `attach`, TestPyPI, PyPI, and the docs site only if the tag is
+   still the latest GitHub release. The scheduled
+   "Published package health" scan reports this as a **pypi version mismatch**.
+5. **Is the docs site behind?** `publish-docs` runs only after `verify-pypi`,
+   and only when `PUBLISH_DOCS` is `"true"`.
+6. **Is it on PyPI, but not where the user looks?** Check that their
+   environment upgraded: `pip index versions smarter-api` and
+   `pip show smarter-api`.
+
+Changing a repository variable or re-running a release is the user's call:
+give them the command rather than running it.
 
 ## Dependencies and requirements
 
@@ -135,7 +219,8 @@ make init                  # rebuild venv/ from local.txt, install the package e
 - A new development tool goes into `in/local.in`, with a comment saying what
   it is for, then `make python-requirements`. A new runtime dependency is a
   decision: it goes into `pyproject.toml` **and** `in/base.in`, with the same
-  range in `constraints.in`, and into the `verify-testpypi` job's install.
+  range in `constraints.in`. The `verify-testpypi` job reads it from the
+  package's metadata, so the workflow needs no change.
 - `datamodel-code-generator` is pinned in `constraints.in`: it generated
   `smarter/models/sam/`, and a new version can change every generated file.
   Upgrade it together with `make sam-models`.

@@ -1,7 +1,7 @@
 Configuration
 =============
 
-A client needs a Smarter API key and the url of your Smarter platform. Every argument of
+A client needs a Smarter API key and the url of your Smarter installation. Every argument of
 ``Smarter(...)`` is optional, because each value is looked up in this order:
 
 1. the arguments of ``Smarter(...)``,
@@ -24,7 +24,7 @@ API keys
 --------
 
 An API key belongs to a user of an account, and the SDK can do whatever that user can do. Create
-one in the web console, or with a ``SmarterAuthToken`` manifest. See
+one in the web console, or with an ``AuthToken`` manifest. See
 `Authentication <https://docs.smarter.sh/en/latest/smarter-framework/smarter-api/authentication.html>`__. Keep it out of your source code: use an
 environment variable or a secret manager.
 

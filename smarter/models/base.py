@@ -1,19 +1,20 @@
 """
 The base classes of the SDK's response models.
 
-Every model allows extra fields. The Smarter platform adds fields to its responses in minor
+Every model allows extra fields. The Smarter Project adds fields to its responses in minor
 releases, and an SDK that rejected them would break whenever the platform is upgraded. Extra fields
 are kept, and are available as attributes and in :meth:`SmarterModel.to_dict`.
 """
 
 import json
 from datetime import datetime
-from typing import Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from smarter.core.typing import SmarterDictType, SmarterJsonObjectType
+from smarter.core.typing import SmarterDictType
+
+from .annotations import SmarterAnnotations
 
 
 class SmarterModel(BaseModel):
@@ -34,7 +35,7 @@ class SmarterModel(BaseModel):
         """
         return self.model_dump(mode="json", by_alias=True, exclude_unset=True)
 
-    def to_json(self, indent: Optional[int] = 2) -> str:
+    def to_json(self, indent: int | None = 2) -> str:
         """
         The model as JSON text, with the api's own field names.
 
@@ -58,7 +59,7 @@ class SmarterUserRef(SmarterCamelModel):
     """The user of a resource's owner."""
 
     username: str
-    email: Optional[str] = None
+    email: str | None = None
 
 
 class SmarterAccountRef(SmarterCamelModel):
@@ -70,8 +71,8 @@ class SmarterAccountRef(SmarterCamelModel):
 class SmarterOwner(SmarterCamelModel):
     """The owner of a resource: its user profile, as the user and the account."""
 
-    user: Optional[SmarterUserRef] = None
-    account: Optional[SmarterAccountRef] = None
+    user: SmarterUserRef | None = None
+    account: SmarterAccountRef | None = None
 
 
 class SmarterResource(SmarterCamelModel):
@@ -83,18 +84,27 @@ class SmarterResource(SmarterCamelModel):
     """
 
     id: int
-    hashed_id: Optional[str] = None
+    hashed_id: str | None = None
     name: str
-    description: Optional[str] = None
-    version: Optional[str] = None
+    description: str | None = None
+    version: str | None = None
     tags: list[str] = []
-    annotations: list[SmarterJsonObjectType] = []
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
-    user_profile: Optional[SmarterOwner] = None
-    can_delete: Optional[bool] = None
-    manifest_url: Optional[str] = None
-    ready: Optional[bool] = None
+    annotations: SmarterAnnotations = Field(
+        default_factory=dict,
+        description="Kubernetes-style annotations: string keys mapped to string values. "
+        "See smarter.models.annotations.",
+    )
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    user_profile: SmarterOwner | None = None
+    can_delete: bool | None = None
+    manifest_url: str | None = None
+    detail_url: str | None = Field(
+        None,
+        description="The url of the resource's detail in the web console: its manifest, the resources that it uses, "
+        "and those that use it.",
+    )
+    ready: bool | None = None
 
 
 __all__ = [

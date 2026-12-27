@@ -1,159 +1,230 @@
 """
-SAM model of the ``SmarterAuthToken`` kind, generated from the Smarter platform's JSON Schema.
+SmarterAuthToken: The former name of the kind AuthToken.
 
-Do not edit: run ``scripts/generate_sam_models.py``. See :mod:`smarter.models.sam`.
+See `SmarterAuthToken <https://docs.smarter.sh/smarter-resources/smarter-authtoken.html>`__ in the Smarter documentation.
 """
 
 from __future__ import annotations
 
-from datetime import date, datetime
-from typing import Any, Optional, Union
-from uuid import UUID
+from datetime import datetime
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from smarter.models.sam.base import SAMModel
 
 
-class SAMDependency(SAMModel):
-    """A resource that depends on the resource that a manifest describes."""
-
-    kind: str = Field(..., title="Kind")
+class SAMAuthTokenMetadata(SAMModel):
     """
-    Kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient.
+    The ``metadata`` of an API key's manifest: its name, and what the key is for.
 
-    Read only.
+    A good name says which program has the key, such as ``website_chat`` or ``nightly_backup``, because the token itself
+    can't be shown again. Together with the owner's username, the name identifies the key: applying a manifest with a
+    name that the owner already uses changes that key, and applying one with a new name creates another.
+
+    **Fields**
+
+    - ``name``: in snake case.
+    - ``description``: what the key is for.
+    - ``version``: the author's own version of the manifest, e.g. ``1.0.0``.
+    - ``tags`` and ``annotations``: for organizing keys, for example by team or client.
     """
-    name: str = Field(..., title="Name")
+
+    annotations: dict[str, str] | None = Field(
+        None,
+        examples=[{"acme.com/crm-account-id": "A-10042", "smarter.sh/llmclient/use-case": "customer support"}],
+        title="Annotations",
+    )
     """
-    Name[String]: The name of the resource that depends on this resource.
+    Annotations, as in Kubernetes: a map of keys to string values that clients and integrations attach to a resource for their own purposes, e.g. to associate it with a resource in another system.
 
-    Read only.
-    """
-
-
-class SAMSmarterAuthTokenMetadata(SAMModel):
-    """Smarter API SmarterAuthToken Manifest - Metadata class."""
-
-    annotations: None | (
-        list[dict[str, str | int | float | bool | date | datetime | UUID | bytes | list | dict[str, Any]]]
-    ) = Field(None, title="Annotations")
-    """
-    The manifest annotations.
-
-    Used for storing arbitrary metadata as
-                key-value pairs. Example: [{'smarter.sh/test-manifest/project-name': 'Scooby dooby do'}]. The
-                key should be a valid url-friendly string. The value accepts
-                multi-line string values (YAML block scalars) and various scalar types including
-                str, int, float, bool, datetime.date, datetime.datetime, decimal.Decimal, uuid.UUID, bytes, list, dict.
+    A key is an optional DNS-subdomain prefix that names its owner, then a slash and a name of one or more slash-separated segments, e.g. 'acme.com/crm-account-id'. The prefix 'smarter.sh' and its subdomains are reserved for the Smarter Project. Values are strings: unquoted YAML scalars such as true, 42 or dates are converted to strings, and structured data belongs in a JSON string. All annotations together are limited to 256 KiB. The list of one-key maps of older manifests, e.g. [{'acme.com/crm-account-id': 'A-10042'}], is also accepted.
     """
     description: str | None = Field(..., title="Description")
-    """
-    The description for this resource.
-
-    Be brief. Keep it under 255 characters.
-    """
+    """The purpose of the resource, in fewer than 255 characters."""
     name: str = Field(..., title="Name")
-    """The camelCase name of the manifest resource."""
+    """
+    The name of the resource, in snake case, e.g. support_bot.
+
+    At most 50 characters.
+    """
     tags: list[str] | None = Field(None, title="Tags")
     """
-    The tags of the manifest.
+    Labels for categorizing and finding resources.
 
-    Used for generic resource categorization and search. Example: ['tag1', 'tag2']
+    Example: ['support', 'english'].
     """
     version: str | None = Field(..., title="Version")
+    """The author's own version of the manifest, as a semantic version, e.g. 0.1.0."""
+
+
+class SAMAuthTokenSpecConfig(SAMModel):
     """
-    The semantic version of the manifest.
+    The settings of an API key: who owns it, whether it works, and from which networks.
 
-    Example: 0.1.0
+    The key acts as its owner, with the owner's permissions. Users can manage their own keys, and an account's
+    administrator can also manage those of the account's other users.
+
+    **Fields**
+
+    - ``username``: the owner's Smarter username.
+    - ``isActive``: whether requests with the key are accepted. The default is false, so a manifest that omits it
+      creates a key that doesn't work yet, or turns an existing one off. In an account for students, activating a key
+      deletes the student's other keys in that account.
+    - ``allowedNetworks``: the networks from which the key may be used, such as ``203.0.113.0/24``. A single address is
+      accepted, and becomes a network of one address. If the list is empty or omitted, the key may be used from
+      anywhere.
     """
 
+    allowedNetworks: list[str] | None = Field(
+        None, examples=[["203.0.113.0/24", "2001:db8::/32"]], title="Allowednetworks"
+    )
+    """
+    The networks, as CIDR ranges such as 203.0.113.0/24 or 2001:db8::/32, that the key may be used from.
 
-class SAMSmarterAuthTokenSpecConfig(SAMModel):
-    """Smarter API SmarterAuthToken Manifest SmarterAuthToken.spec.config."""
-
+    A request from any other address is refused with 403. Empty for anywhere.
+    """
     isActive: bool | None = Field(False, title="Isactive")
     """
-    SmarterAuthToken.spec.configuration.isActive[bool].
+    Whether the API key works.
 
-    Required. Whether the SmarterAuthToken is activated.
+    A request with an inactive key is refused.
     """
     username: str = Field(..., title="Username")
     """
-    SmarterAuthToken.spec.configuration.username[str].
+    The username of the key's owner.
 
-    The Smarter username to which this SmarterAuthToken is attached.
+    The key acts with the owner's permissions.
     """
 
 
-class SAMSmarterAuthTokenStatus(SAMModel):
-    """Smarter API SmarterAuthToken Manifest - Status class."""
+class SAMDependency(SAMModel):
+    """
+    A reference to a dependent resource, in the ``status.dependencies`` of a manifest.
+
+    A resource can't be deleted while other resources refer to it. ``status.dependencies`` lists them. For example, if
+    the LLMClient ``support_bot`` lists the Guardrail ``pii_redactor`` in its ``spec.guardrails``, then ``describe``
+    returns the Guardrail with the dependency ``{"kind": "LLMClient", "name": "support_bot"}``. To delete the Guardrail,
+    first remove it from the LLMClient's manifest, or delete the LLMClient.
+
+    The list contains only the resources that the caller may read. A deletion can therefore fail although the list is
+    empty, because a resource in another account refers to this one.
+
+    **Fields**
+
+    - ``kind``: the dependent resource's SAM kind.
+    - ``name``: the dependent resource's name.
+    """
+
+    kind: str = Field(..., title="Kind")
+    """
+    The dependent resource's SAM kind, e.g. LLMClient.
+
+    Read only.
+    """
+    name: str = Field(..., title="Name")
+    """
+    The dependent resource's name, e.g. support_bot.
+
+    Read only.
+    """
+
+
+class SAMAuthTokenSpec(SAMModel):
+    """
+    The ``spec`` of an API key's manifest: how the author wants the key to be set up.
+
+    It has one section, ``config``, with the key's owner, whether the key is active, and the networks from which it may
+    be used. ``smarter apply`` changes the key to match it, and ``smarter describe`` returns the key's current settings
+    in the same form.
+
+    A key can't be shared, so its spec has no ``sharing`` field. Everyone who needs access to Smarter has a key of their
+    own.
+    """
+
+    config: SAMAuthTokenSpecConfig
+    """The owner of the API key, whether it works, and the networks from which it can be used."""
+
+
+class SAMAuthTokenStatus(SAMModel):
+    """
+    What Smarter reports about an API key: when it was created, changed and last used.
+
+    ``smarter describe`` returns it in the manifest of the key. It is read-only: a status in a manifest that is applied
+    is ignored.
+
+    **Fields**
+
+    - ``lastUsedAt``: when the key last authenticated a request, to within a minute, or null if it never did. A key that
+      wasn't used for months can probably be deleted.
+    - ``recordLocator``: identifies the key in Smarter's reports, budgets and journal. It contains the key's public id,
+      not its token.
+    - ``created`` and ``modified``: when the key was created, and when it last changed.
+    - ``dependencies``: the LLMClients that list the key, which must be changed or deleted before the key can be.
+    """
 
     created: datetime = Field(..., title="Created")
     """
-    The date in which this resource was created.
+    When the resource was created.
 
     Read only.
     """
     dependencies: list[SAMDependency] | None = Field(None, title="Dependencies")
     """
-    Dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted.
+    The resources that refer to this one.
 
-    Lists only the resources that you can read. Read only.
+    It can't be deleted until each of them is deleted, or no longer refers to it. Lists only the resources that you can read. Read only.
     """
     lastUsedAt: datetime | None = Field(None, title="Lastusedat")
     """
-    SmarterAuthToken.status.modified: The date in which this SmarterAuthToken was most recently used for authentication.
+    When the API key was last used.
 
     Read only.
     """
     modified: datetime = Field(..., title="Modified")
     """
-    The date in which this resource was most recently changed.
+    When the resource was last changed.
 
     Read only.
     """
     recordLocator: str = Field(..., title="Recordlocator")
     """
-    RecordLocator[String]: An optional identifier used to locate the resource record associated with this manifest.
+    The resource's unique identifier in Smarter's reports and logs.
 
     Read only.
     """
 
 
-class SAMSmarterAuthTokenSpec(SAMModel):
-    """Smarter API SmarterAuthToken Manifest SmarterAuthToken.spec."""
-
-    config: SAMSmarterAuthTokenSpecConfig
-    """
-    SmarterAuthToken.spec.config[object].
-
-    The configuration for the SmarterAuthToken.
-    """
-
-
 class SAMSmarterAuthToken(SAMModel):
-    """Smarter API Manifest - SmarterAuthToken."""
+    """
+    The manifest of an API key, under the former name of its kind, ``SmarterAuthToken``.
 
+    .. deprecated:: 1.15.0
+        Deprecated on 2027-01-01. Maintenance of this kind stops on that date, and it is planned to be removed on
+        2028-01-01. Use the kind ``AuthToken`` instead.
+
+    The two kinds have the same fields and declare the same resource. To migrate a manifest, change its ``kind`` to
+    ``AuthToken``. The API keys themselves don't change.
+    """
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "externalDocs": {
+                "description": "The documentation of SmarterAuthToken.",
+                "url": "https://docs.smarter.sh/smarter-resources/smarter-authtoken.html",
+            }
+        },
+    )
     apiVersion: str = Field(..., title="Apiversion")
-    """
-    ApiVersion[String]: Required.
-
-    The API version of the AbstractSAMBase.
-    """
+    """The version of the manifest's format: smarter.sh/v1."""
     kind: str = Field(..., title="Kind")
+    """The kind of resource that the manifest declares."""
+    metadata: SAMAuthTokenMetadata
+    """The name, description, version, tags and annotations of the AuthToken."""
+    spec: SAMAuthTokenSpec
+    """The settings of the AuthToken."""
+    status: SAMAuthTokenStatus | None = None
     """
-    Kind[String]: Required.
+    What Smarter reports about the AuthToken.
 
-    The kind of resource described by the manifest.
-    """
-    metadata: SAMSmarterAuthTokenMetadata
-    """SmarterAuthToken.metadata[obj]: Required, the SmarterAuthToken metadata."""
-    spec: SAMSmarterAuthTokenSpec
-    """SmarterAuthToken.spec[obj]: Required, the SmarterAuthToken specification."""
-    status: SAMSmarterAuthTokenStatus | None = None
-    """
-    SmarterAuthToken.status[obj]: Optional, Read-only.
-
-    Stateful status information about the SmarterAuthToken.
+    Read only: it is ignored when a manifest is applied.
     """

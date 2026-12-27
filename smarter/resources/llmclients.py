@@ -29,7 +29,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from types import TracebackType
-from typing import Optional, Union
+from typing import Union
 
 from smarter.core.exceptions import SmarterError
 from smarter.core.streaming import ServerSentEvent
@@ -239,9 +239,9 @@ class ChatSession:
         """
         message = to_messages(content)[0] if isinstance(content, str) else to_messages([content])[0]
         thread = [*self.messages, message]
-        events = self._llmclients._events(
+        events = self._llmclients._events(  # pylint: disable=protected-access
             self.llmclient_id, thread, session_key=self.session_key
-        )  # pylint: disable=protected-access
+        )
         return ChatStream(events, self, thread)
 
 
@@ -262,7 +262,7 @@ class ChatStream(PromptStream):
         yield from super().__iter__()
         response = self._result.response if self._result is not None else None
         if isinstance(response, PromptChatApiPromptResponse) and response.error is None:
-            self._session.messages = [*self._thread, *self._result.response.data.messages]
+            self._session.messages = [*self._thread, *response.data.messages]
 
 
 class LLMClients(SmarterKindResource[LLMClient]):
@@ -273,8 +273,12 @@ class LLMClients(SmarterKindResource[LLMClient]):
     model = LLMClient
 
     def config(
-        self, id: SmarterIdType, *, session_key: str | None = None, verbose: bool = False
-    ) -> PromptChatApiConfig:  # pylint: disable=redefined-builtin
+        self,
+        id: SmarterIdType,  # pylint: disable=redefined-builtin
+        *,
+        session_key: str | None = None,
+        verbose: bool = False,
+    ) -> PromptChatApiConfig:
         """
         An LLMClient's chat configuration, and a chat session.
 
@@ -371,8 +375,8 @@ class LLMClients(SmarterKindResource[LLMClient]):
         )
 
     def chat(
-        self, id: SmarterIdType, *, session_key: str | None = None
-    ) -> ChatSession:  # pylint: disable=redefined-builtin
+        self, id: SmarterIdType, *, session_key: str | None = None  # pylint: disable=redefined-builtin
+    ) -> ChatSession:
         """
         Start or resume a conversation with an LLMClient.
 

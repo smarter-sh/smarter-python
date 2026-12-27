@@ -1,16 +1,33 @@
 ---
 #------------------------------------------------------------------------------
-# Release: run by hand from the Actions tab, or with make release-dry-run and
-# make release, on main (a release) or alpha or beta (a prerelease).
+# Release: on every push to main (a release) or alpha or beta (a prerelease).
+# It can also be started by hand from the Actions tab, or with make
+# release-dry-run (CI, then the next version, without releasing) and make
+# release.
+#
+# A push whose commits since the last tag are all docs, ci, build, chore,
+# style, refactor or test runs CI and releases nothing. semantic-release's own
+# commit ends in [skip ci], so it doesn't start another run.
 #
 #   ci                 the whole CI workflow (lint, tests, docs, terraform, build)
-#   release            semantic-release: version, CHANGELOG.md, tag, GitHub release
-#   dist               the sdist and wheel, built from the new tag, and checked
+#   release            semantic-release: tag and GitHub release; on main, also the
+#                      version file and CHANGELOG.md, committed before the tag
+#   dist              the sdist and wheel, built from the new tag, and checked
 #   attach             the distributions, attached to the GitHub release
 #   publish-testpypi   TestPyPI, as a rehearsal       (vars.PUBLISH_TO_TESTPYPI)
 #   verify-testpypi    install it back from TestPyPI, and check the version
 #   publish-pypi       PyPI, main only, after the rehearsal passed (vars.PUBLISH_TO_PYPI)
 #   verify-pypi        install it back from PyPI, and check the version
+#   publish-docs       the Sphinx site of the release, to docs.smarter-python.smarter.sh,
+#                      after PyPI has it (vars.PUBLISH_DOCS)
+#   merge-main         main, merged into alpha and beta after a release, so that
+#                      they have its tag and its release commit
+#
+# Only main commits release files (release.config.js). A prerelease from alpha
+# or beta tags the pushed commit as it is, and dist writes the prerelease's
+# version into __version__.py before it builds. So alpha and beta never change
+# the lines that main's release commits change, and neither merge-main nor
+# the next pull request from alpha to main can conflict on them.
 #
 # Releasing and publishing are one workflow, so that a version can't be tagged
 # on GitHub and never reach PyPI. Uploads use trusted publishing (OIDC): there
@@ -18,24 +35,46 @@
 # publisher, for the "testpypi" and "pypi" environments. Uploads skip files
 # that already exist, so a failed run can be run again.
 #
-# Secrets: CODECOV_TOKEN (CI's coverage upload), and PAT, only if main is
-# protected against GITHUB_TOKEN's pushes (semantic-release commits to it).
+# A run that failed after semantic-release tagged a version (e.g. GitHub's api
+# answered 500 while it wrote the GitHub release) can't be run again as it is:
+# semantic-release then finds nothing new to release. Start the workflow by
+# hand with publish_tag set to that tag (make release-publish TAG=v1.2.3): it
+# skips semantic-release and merge-main, and builds, attaches and publishes
+# the existing release.
+#
+# Secrets: CODECOV_TOKEN (CI's coverage upload), and PAT, which semantic-release
+# and the attach job use to push to main and write the GitHub release, so that
+# GITHUB_TOKEN stays read-only.
+#
+# publish-docs signs in to AWS with GitHub's OIDC token, as the role that
+# terraform/docs creates for the "docs" environment: there is no AWS key. Its
+# repository variables are terraform/docs' outputs: DOCS_AWS_ROLE_ARN
+# (publisher_role_arn), DOCS_BUCKET (bucket_name) and DOCS_DISTRIBUTION_ID
+# (distribution_id).
 #------------------------------------------------------------------------------
 name: Release
 
 on:
+  push:
+    branches: [main, alpha, beta]
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Dry run: run CI and report the next version, without releasing"
         type: boolean
         default: true
+      publish_tag:
+        description: "Publish this existing release tag (e.g. v1.1.1) instead of making a new one"
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
+# one release at a time per branch. A push while a release runs waits for it, and the next run
+# releases everything since the last tag.
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -49,30 +88,59 @@ jobs:
     name: Semantic release
     needs: ci
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
+    timeout-minutes: 5
     outputs:
-      published: ${{ steps.semantic.outputs.new_release_published }}
-      version: ${{ steps.semantic.outputs.new_release_version }}
-      tag: ${{ steps.semantic.outputs.new_release_git_tag }}
+      # from semantic-release, or, with publish_tag, from the existing release.
+      published: ${{ steps.semantic.outputs.new_release_published || steps.existing.outputs.published }}
+      version: ${{ steps.semantic.outputs.new_release_version || steps.existing.outputs.version }}
+      tag: ${{ steps.semantic.outputs.new_release_git_tag || steps.existing.outputs.tag }}
+      # 'false' only for an existing release that a later one has superseded.
+      latest: ${{ steps.existing.outputs.latest || 'true' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Use the existing release
+        id: existing
+        if: ${{ inputs.publish_tag }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.publish_tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]] \
+            || { echo "::error::$TAG is not a release tag, e.g. v1.2.3"; exit 1; }
+          prerelease=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease) \
+            || { echo "::error::$TAG is not a GitHub release"; exit 1; }
+          # publish-pypi runs from main, and a prerelease must never reach PyPI.
+          if [ "$GITHUB_REF_NAME" = main ] && [ "$prerelease" = true ]; then
+            echo "::error::$TAG is a prerelease: publish it from alpha or beta, not main"; exit 1
+          fi
+          if [ "$GITHUB_REF_NAME" != main ] && [ "$prerelease" != true ]; then
+            echo "::error::$TAG is a release: publish it from main"; exit 1
+          fi
+          # the docs site shows the latest release: an older one, published late, must not replace it.
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          {
+            echo "published=true"
+            echo "version=${TAG#v}"
+            echo "tag=$TAG"
+            echo "latest=$([ "$latest" = "$TAG" ] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
       - name: Semantic release
         id: semantic
-        uses: cycjimmy/semantic-release-action@v8
+        if: ${{ !inputs.publish_tag }}
+        uses: cycjimmy/semantic-release-action@ad51787758d9654d5a75150a89a6fa9b3ccef95e # v8.1.4
         with:
-          dry_run: ${{ inputs.dry_run }}
+          # inputs.dry_run is empty on a push, which is a real release.
+          dry_run: ${{ inputs.dry_run == true }}
           extra_plugins: |
             @semantic-release/changelog
             @semantic-release/exec
             @semantic-release/git
         env:
-          GITHUB_TOKEN: ${{ secrets.PAT || secrets.GITHUB_TOKEN }}
+          # the PAT pushes the release commit and tag, and writes the GitHub release.
+          GITHUB_TOKEN: ${{ secrets.PAT }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
@@ -82,26 +150,80 @@ jobs:
           {
             echo "### Release"
             echo "- Branch: ${{ github.ref_name }}"
-            echo "- Dry run: ${{ inputs.dry_run }}"
+            echo "- Trigger: ${{ github.event_name }}"
+            echo "- Dry run: ${{ inputs.dry_run == true }}"
+            echo "- Existing release to publish: ${{ inputs.publish_tag || 'none' }}"
             echo "- Last release: ${{ steps.semantic.outputs.last_release_version || 'none' }}"
             echo "- Next release: ${{ steps.semantic.outputs.new_release_version || 'none' }}"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  merge-main:
+    name: Merge main into alpha and beta
+    needs: release
+    # after a release on main, so that alpha and beta have its tag, and the next prerelease
+    # counts from it, e.g. 1.2.0-alpha.1 after 1.1.0.
+    if: >-
+      github.ref == 'refs/heads/main'
+      && needs.release.outputs.published == 'true'
+      && inputs.dry_run != true
+      && !inputs.publish_tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge main into alpha and beta
+        env:
+          PAT: ${{ secrets.PAT }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${PAT}@github.com/${GITHUB_REPOSITORY}.git"
+          # origin/main, not github.sha: the release commit and tag came after the push that started
+          # the run. Merging that stale commit would leave the tag unreachable from alpha, whose next
+          # run would compute the same version again and fail with "tag already exists".
+          git fetch origin main
+          for branch in alpha beta; do
+            if ! git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+              echo "No $branch branch."
+              continue
+            fi
+            git fetch origin "$branch"
+            git checkout -B "$branch" "origin/$branch"
+            # A plain merge: alpha and beta never change the release files, so a conflict here is
+            # a conflict in the code, which a person must resolve. It fails the job rather than
+            # choosing a side.
+            if ! git merge --no-edit origin/main; then
+              git merge --abort
+              echo "::error::main does not merge cleanly into $branch. Merge it by hand."
+              exit 1
+            fi
+            git push "$remote" "HEAD:refs/heads/$branch"
+          done
+
   dist:
     name: Build distributions
     needs: release
-    if: needs.release.outputs.published == 'true' && !inputs.dry_run
+    if: needs.release.outputs.published == 'true' && inputs.dry_run != true
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       # the version as Python's packaging writes it, e.g. 0.2.0-alpha.1 becomes 0.2.0a1.
       python-version: ${{ steps.versions.outputs.python-version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release.outputs.tag }}
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      - name: Write the release's version
+        env:
+          RELEASE: ${{ needs.release.outputs.version }}
+        # main's tag already has it. A prerelease's tag doesn't: only main commits it.
+        run: scripts/write_version.sh "$RELEASE"
       - name: Build and check the distributions
         run: |
           pip install build twine packaging
@@ -112,7 +234,7 @@ jobs:
         env:
           RELEASE: ${{ needs.release.outputs.version }}
         run: |
-          # semantic-release wrote the release's version into the tagged __version__.py.
+          # the version that the build read, from __version__.py, must be the release's.
           grep -qx "__version__ = \"$RELEASE\"" smarter/__version__.py \
             || { echo "::error::smarter/__version__.py is not $RELEASE"; exit 1; }
           PY_VERSION=$(python -c "import sys; from packaging.version import Version; print(Version(sys.argv[1]))" "$RELEASE")
@@ -121,9 +243,11 @@ jobs:
             || { echo "::error::dist/ doesn't hold version $PY_VERSION"; ls dist; exit 1; }
           [ "$(find dist -type f | wc -l)" -eq 2 ] || { echo "::error::dist/ holds other files"; ls dist; exit 1; }
           echo "python-version=$PY_VERSION" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
+      # not "dist": the CI job of this same run uploads a "dist" artifact too, built from the
+      # pushed commit with the previous version, and a download by name could get that one.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dist
+          name: release-dist
           path: dist/
           if-no-files-found: error
 
@@ -131,16 +255,22 @@ jobs:
     name: Attach to the GitHub release
     needs: [release, dist]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 5
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dist
+          name: release-dist
           path: dist/
+      - name: Check that dist/ holds exactly the release
+        env:
+          VERSION: ${{ needs.dist.outputs.python-version }}
+        run: |
+          ls dist/*-"$VERSION"-py3-none-any.whl dist/*-"$VERSION".tar.gz \
+            || { echo "::error::dist/ doesn't hold version $VERSION"; ls dist; exit 1; }
+          [ "$(find dist -type f | wc -l)" -eq 2 ] || { echo "::error::dist/ holds other files"; ls dist; exit 1; }
       - name: Upload the distributions to the release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.PAT }}
           TAG: ${{ needs.release.outputs.tag }}
         run: gh release upload "$TAG" dist/* --clobber --repo "${{ github.repository }}"
 
@@ -149,17 +279,25 @@ jobs:
     needs: [release, dist]
     if: vars.PUBLISH_TO_TESTPYPI == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     environment:
       name: testpypi
       url: https://test.pypi.org/project/smarter-api/${{ needs.dist.outputs.python-version }}/
     permissions:
-      id-token: write
+      id-token: write # trusted publishing (OIDC)
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dist
+          name: release-dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Check that dist/ holds exactly the release
+        env:
+          VERSION: ${{ needs.dist.outputs.python-version }}
+        run: |
+          ls dist/*-"$VERSION"-py3-none-any.whl dist/*-"$VERSION".tar.gz \
+            || { echo "::error::dist/ doesn't hold version $VERSION"; ls dist; exit 1; }
+          [ "$(find dist -type f | wc -l)" -eq 2 ] || { echo "::error::dist/ holds other files"; ls dist; exit 1; }
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           repository-url: https://test.pypi.org/legacy/
           skip-existing: true
@@ -168,23 +306,27 @@ jobs:
     name: Verify the TestPyPI upload
     needs: [dist, publish-testpypi]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
       - name: Install from TestPyPI, and import it
         env:
           VERSION: ${{ needs.dist.outputs.python-version }}
         run: |
-          # dependencies from PyPI, and only smarter-api itself from TestPyPI, where anyone
-          # can upload a package named like one of them.
-          pip install "httpx>=0.27,<1" "pydantic>=2.14.0,<3" "pydantic-settings>=2.3,<3" "PyYAML>=6.0,<7" "email-validator>=2.0,<3" packaging
-          # the index can take a minute to show a new upload.
+          # only smarter-api itself from TestPyPI, where anyone can upload a package named like one
+          # of its dependencies. The index can take a minute to show a new upload.
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
             pip install --no-cache-dir --no-deps --index-url https://test.pypi.org/simple/ "smarter-api==$VERSION" && break
             [ "$attempt" = 10 ] && exit 1
             sleep 30
           done
+          # then its dependencies from PyPI, read from the uploaded package's own metadata, so that
+          # they can't drift from pyproject.toml (extras are left out).
+          python -I -c "from importlib.metadata import requires; print('\n'.join(r for r in requires('smarter-api') or [] if 'extra ==' not in r))" > requirements.txt
+          cat requirements.txt
+          pip install -r requirements.txt packaging
           # the installed package's own __version__ must be the release, compared as PEP 440 versions.
           python -I -c "import sys, smarter; from packaging.version import Version; installed = Version(smarter.__version__); assert installed == Version(sys.argv[1]), installed; print('smarter-api', installed)" "$VERSION"
 
@@ -200,17 +342,25 @@ jobs:
       && github.ref_name == 'main'
       && vars.PUBLISH_TO_PYPI == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     environment:
       name: pypi
       url: https://pypi.org/project/smarter-api/${{ needs.dist.outputs.python-version }}/
     permissions:
-      id-token: write
+      id-token: write # trusted publishing (OIDC)
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dist
+          name: release-dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Check that dist/ holds exactly the release
+        env:
+          VERSION: ${{ needs.dist.outputs.python-version }}
+        run: |
+          ls dist/*-"$VERSION"-py3-none-any.whl dist/*-"$VERSION".tar.gz \
+            || { echo "::error::dist/ doesn't hold version $VERSION"; ls dist; exit 1; }
+          [ "$(find dist -type f | wc -l)" -eq 2 ] || { echo "::error::dist/ holds other files"; ls dist; exit 1; }
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           skip-existing: true
 
@@ -219,8 +369,9 @@ jobs:
     needs: [dist, publish-pypi]
     if: ${{ !cancelled() && needs.publish-pypi.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
       - name: Install from PyPI, and import it
@@ -235,3 +386,56 @@ jobs:
           pip install packaging
           # the installed package's own __version__ must be the release, compared as PEP 440 versions.
           python -I -c "import sys, smarter; from packaging.version import Version; installed = Version(smarter.__version__); assert installed == Version(sys.argv[1]), installed; print('smarter-api', installed)" "$VERSION"
+
+  publish-docs:
+    name: Publish the docs site
+    needs: [release, verify-pypi]
+    # the site documents what PyPI serves, so it is published only once PyPI has the release.
+    if: >-
+      !cancelled()
+      && needs.verify-pypi.result == 'success'
+      && needs.release.outputs.latest == 'true'
+      && vars.PUBLISH_DOCS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: docs
+      url: https://docs.smarter-python.smarter.sh/
+    permissions:
+      contents: read
+      id-token: write # AWS sign-in with OIDC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Build the Sphinx site, warnings as errors
+        run: |
+          pip install -e ".[docs]"
+          sphinx-build -W --keep-going -b html -d docs/build/doctrees docs/source docs/build/html
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.DOCS_AWS_ROLE_ARN }}
+          # the bucket's region (terraform/docs). CloudFront is global.
+          aws-region: us-east-2
+      - name: Upload the site, and invalidate CloudFront
+        env:
+          BUCKET: ${{ vars.DOCS_BUCKET }}
+          DISTRIBUTION: ${{ vars.DOCS_DISTRIBUTION_ID }}
+        run: |
+          # the same commands as make sphinx-publish.
+          aws s3 sync docs/build/html "s3://$BUCKET/" --delete --exclude ".doctrees/*" --exclude ".buildinfo"
+          aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths "/*" --query Invalidation.Id --output text
+      - name: Check the published site
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          # CloudFront serves the new pages once the invalidation completes, usually within a minute.
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            curl -fsS https://docs.smarter-python.smarter.sh/ -o index.html && grep -q "$VERSION" index.html && break
+            [ "$attempt" = 10 ] && { echo "::error::the site doesn't show version $VERSION"; exit 1; }
+            sleep 30
+          done

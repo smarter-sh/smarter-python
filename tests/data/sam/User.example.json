@@ -2,7 +2,7 @@
   "apiVersion": "smarter.sh/v1",
   "kind": "User",
   "metadata": {
-    "annotations": [],
+    "annotations": {},
     "description": "An example Smarter API manifest for a User",
     "name": "example_user",
     "tags": [
@@ -12,12 +12,14 @@
     "version": "1.0.0"
   },
   "spec": {
+    "accounts": null,
     "config": {
       "email": "example.user@example.com",
       "firstName": "Example",
       "isActive": true,
       "isStaff": false,
-      "lastName": "User"
+      "lastName": "User",
+      "passwordSecret": null
     }
   }
 }

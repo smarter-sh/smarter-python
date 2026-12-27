@@ -7,15 +7,17 @@ the kind and the platform's version, so it is a JSON object here. The platform p
 complete JSON Schema of each kind: see :meth:`smarter.resources.manifests.Manifests.json_schema`.
 """
 
+from datetime import date, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, Union
+from typing import TYPE_CHECKING
 
 import yaml
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from smarter.core.exceptions import SmarterValueError
 from smarter.core.typing import SmarterJsonObjectType
 
+from .annotations import SmarterAnnotations
 from .base import SmarterCamelModel, SmarterModel
 
 if TYPE_CHECKING:
@@ -26,15 +28,36 @@ SMARTER_API_VERSION = "smarter.sh/v1"
 """The ``apiVersion`` of every Smarter manifest."""
 
 
+def json_compatible(value: object) -> object:
+    """
+    A parsed YAML value, with its dates and times as ISO 8601 strings.
+
+    YAML reads an unquoted ``2024-06-15`` as a date, which is not a JSON value. The platform reads
+    manifests as YAML too and accepts them, so the SDK keeps such a value, as the text it was.
+
+    :param value: A value from ``yaml.safe_load``.
+    :returns: The value, with every ``date`` and ``datetime`` in it replaced by its ISO 8601 string.
+    """
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {key: json_compatible(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [json_compatible(item) for item in value]
+    return value
+
+
 class ManifestMetadata(SmarterModel):
     """A manifest's ``metadata``: the resource's name, and descriptive information about it."""
 
     name: str = Field(..., description="The resource's name, unique per account and kind, in snake_case.")
-    description: Optional[str] = None
-    version: Optional[str] = Field(None, description="The resource's semantic version, e.g. 1.0.0.")
+    description: str | None = None
+    version: str | None = Field(None, description="The resource's semantic version, e.g. 1.0.0.")
     tags: list[str] = []
-    annotations: list[SmarterJsonObjectType] = Field(
-        default_factory=list, description="Key-value pairs, as a list of single-key objects."
+    annotations: SmarterAnnotations = Field(
+        default_factory=dict,
+        description="Kubernetes-style annotations: string keys mapped to string values, e.g. "
+        "{'acme.com/crm-account-id': 'A-10042'}. The list of one-key maps of older manifests is also accepted.",
     )
 
 
@@ -53,7 +76,18 @@ class Manifest(SmarterModel):
     kind: str = Field(..., description="The resource kind, e.g. LLMClient. See Smarter.kinds().")
     metadata: ManifestMetadata
     spec: SmarterJsonObjectType = Field(default_factory=dict, description="The resource's specification.")
-    status: Optional[SmarterJsonObjectType] = Field(None, description="Read-only state, returned by describe.")
+    status: SmarterJsonObjectType | None = Field(None, description="Read-only state, returned by describe.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _dates_as_strings(cls, data: object) -> object:
+        """
+        Accept a manifest whose YAML has unquoted dates, e.g. an annotation's ``2024-06-15``.
+
+        :param data: The manifest, before validation.
+        :returns: The manifest, with its dates and times as ISO 8601 strings.
+        """
+        return json_compatible(data)
 
     @classmethod
     def from_yaml(cls, text: str) -> "Manifest":
@@ -73,7 +107,7 @@ class Manifest(SmarterModel):
         return cls.model_validate(document)
 
     @classmethod
-    def from_file(cls, path: Union[str, Path]) -> "Manifest":
+    def from_file(cls, path: str | Path) -> "Manifest":
         """
         Read a manifest from a YAML or JSON file.
 
@@ -141,7 +175,7 @@ class ManifestList(SmarterModel):
 
     apiVersion: str = SMARTER_API_VERSION
     kind: str
-    name: Optional[str] = None
+    name: str | None = None
     metadata: ManifestListMetadata = Field(default_factory=ManifestListMetadata)
     data: ManifestListData = Field(default_factory=ManifestListData)
 
@@ -167,8 +201,8 @@ class KindInfo(SmarterCamelModel):
     singular: str = Field(..., alias="Singular")
     plural: str = Field(..., alias="Plural")
     api_kind: str = Field(..., alias="APIKind", description="The kind, as it appears in a manifest.")
-    display: Optional[str] = Field(None, alias="Display")
-    display_plural: Optional[str] = Field(None, alias="DisplayPlural")
+    display: str | None = Field(None, alias="Display")
+    display_plural: str | None = Field(None, alias="DisplayPlural")
     deployable: bool = Field(False, alias="Deployable", description="True if the kind can be deployed.")
 
 

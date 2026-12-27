@@ -10,14 +10,11 @@
     "calculator",
     "capstone-project"
   ],
-  "annotations": [
-    {
-      "smarter.sh/tests/focus-level": "high"
-    },
-    {
-      "smarter.sh/tests/owner": "Example Owner"
-    }
-  ],
+  "annotations": {
+    "smarter.sh/tests/focus-level": "high",
+    "smarter.sh/tests/owner": "Example Owner"
+  },
+  "sharing": "private",
   "userProfile": {
     "user": {
       "username": "admin",
@@ -40,6 +37,7 @@
   ],
   "plugins": [],
   "mcpclients": [],
+  "vectorsearches": [],
   "guardrails": [],
   "tools": [
     {
@@ -123,6 +121,12 @@
     }
   },
   "allowedOrigins": [],
+  "staffOnly": false,
+  "authenticationMode": "anonymous",
+  "authenticationIssuer": "",
+  "authenticationAudience": "",
+  "feedbackButtons": false,
+  "feedbackSwipe": false,
   "dnsVerificationStatus": "Not Verified",
   "tlsCertificateIssuanceStatus": "No Certificate",
   "subdomain": null,

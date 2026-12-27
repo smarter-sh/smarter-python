@@ -1,5 +1,5 @@
 """
-Test the SDK against a running Smarter platform.
+Test the SDK against a running Smarter installation.
 
 These tests are skipped unless ``SMARTER_TEST_LIVE=true``. They read the client's configuration
 as the SDK always does (``SMARTER_API_KEY``, ``SMARTER_BASE_URL``, ...), e.g.:
@@ -21,7 +21,7 @@ import os
 import unittest
 import uuid
 
-from smarter import APIStatusError, NotFoundError, ResourceNotFoundError, Smarter
+from smarter import APIStatusError, BadRequestError, NotFoundError, ResourceNotFoundError, Smarter
 from smarter.models.manifest import Manifest
 from smarter.resources.catalog import PLUGIN_KINDS
 
@@ -143,10 +143,11 @@ class TestLive(unittest.TestCase):
                 self.assertEqual(manifest.to_sam().metadata.name.replace("-", "_"), names[0].replace("-", "_"))
 
     def test_manifest_lifecycle(self):
-        """A Guardrail is validated, applied, described, found, evaluated and deleted."""
+        """A Guardrail is validated, applied, described, selected by annotation, found, evaluated and deleted."""
         manifest = self.client.guardrails.example_manifest()
         name = f"sdk_live_test_{uuid.uuid4().hex[:8]}"
         manifest.metadata.name = name
+        manifest.metadata.annotations = {"example.com/sdk-live-test": name, "example.com/active": "true"}
         self.assertTrue(self.client.manifests.validate(manifest).valid)
         self.client.guardrails.apply(manifest)
         self.addCleanup(self.client.guardrails.delete, name)
@@ -154,10 +155,19 @@ class TestLive(unittest.TestCase):
         self.assertIsInstance(described, Manifest)
         self.assertEqual(described.metadata.name, name)
         self.assertEqual(self.client.manifests.get("Guardrail", name).names, [name])
+        self.assertEqual(described.metadata.annotations["example.com/sdk-live-test"], name)
+        selector = [f"example.com/sdk-live-test={name}", "example.com/active"]
+        self.assertEqual(self.client.manifests.get("Guardrail", annotation=selector).names, [name])
+        self.assertEqual(
+            self.client.manifests.get("Guardrail", annotation=selector + ["!example.com/active"]).names, []
+        )
+        with self.assertRaises(BadRequestError):
+            self.client.manifests.get("Guardrail", annotation="Not A Key=")
         guardrail = self.client.guardrails.find(name)
         self.assertEqual(self.client.guardrails.retrieve(guardrail.id).name, name)
         stage = guardrail.stage or "input"
-        evaluation = self.client.guardrails.evaluate(guardrail.id, "My SSN is 078-05-1120.", stage=stage)  # type: ignore[arg-type]
+        text = "My SSN is 078-05-1120."
+        evaluation = self.client.guardrails.evaluate(guardrail.id, text, stage=stage)  # type: ignore[arg-type]
         self.assertEqual(evaluation.guardrail, name)
         self.client.guardrails.events(guardrail.id)
 
@@ -166,7 +176,7 @@ class TestLive(unittest.TestCase):
         llmclient = self.client.llm_clients.find(LLMCLIENT)
         response = self.client.llm_clients.prompt(llmclient.id, "What is 17 times 23? Use the calculator.")
         self.assertIn("391", response.text.replace(",", ""))
-        self.assertIn(("calculator", "Function"), [(tool.name, tool.kind) for tool in llmclient.tools])
+        self.assertIn(("calculator", "Extension"), [(tool.name, tool.kind) for tool in llmclient.tools])
         self.client.llm_clients.extensions(llmclient.id)
         self.client.llm_clients.plugins(llmclient.id)
         self.client.llm_clients.api_keys(llmclient.id)
@@ -177,7 +187,7 @@ class TestLive(unittest.TestCase):
         llmclient = self.client.llm_clients.find(LLMCLIENT)
         chat = self.client.llm_clients.chat(llmclient.hashed_id or llmclient.id)
         self.assertIn("1024", chat.send("What is 2 to the 10th power? Use the calculator.").text.replace(",", ""))
-        with chat.stream("Divide that by 4, with the calculator.") as stream:
+        with chat.stream("Divide your last answer by 4, with the calculator.") as stream:
             events = list(stream)
         self.assertTrue(any(event.type == "llm_request" for event in events))
         self.assertIn("256", stream.response.text)
@@ -185,6 +195,47 @@ class TestLive(unittest.TestCase):
         resumed = self.client.llm_clients.chat(llmclient.id, session_key=chat.session_key)
         self.assertEqual(resumed.session_key, chat.session_key)
         self.assertTrue(resumed.messages)
+
+    def test_extensions(self):
+        """
+        The installed extensions, the registry, and an installed extension parse.
+
+        Nothing is installed or changed.
+        """
+        extensions = self.client.extensions.list()
+        self.client.extensions.registry()
+        if not extensions.objects:
+            self.skipTest("no extension is installed")
+        slug = extensions.objects[0].slug
+        self.assertEqual(self.client.extensions.retrieve(slug).slug, slug)
+
+    def test_usage_and_data_exports(self):
+        """
+        The user's token usage and data export overview parse.
+
+        No export is started: an export writes to real storage and sends a real email.
+        """
+        usage = self.client.accounts.usage("7_days")
+        self.assertEqual((usage.period, len(usage.points)), ("day", 7))
+        overview = self.client.accounts.data_exports.overview()
+        self.assertGreaterEqual(overview.exports_per_day, 1)
+        if overview.latest is not None:
+            self.assertEqual(self.client.accounts.data_exports.retrieve(overview.latest.id).id, overview.latest.id)
+
+    def test_vectorsearch_run(self):
+        """
+        A Vectorsearch runs, when one exists.
+
+        Its vectorstore must already be deployed: nothing is deployed here.
+        """
+        vectorsearches = self.client.vectorsearches.list()
+        if not vectorsearches:
+            self.skipTest("there is no Vectorsearch to run")
+        try:
+            results = self.client.vectorsearches.run(vectorsearches[0].id, "hello")
+        except APIStatusError as e:
+            self.skipTest(f"the platform's run of Vectorsearch {vectorsearches[0].name} failed: {e}")
+        self.assertEqual(results.vectorsearch, vectorsearches[0].name)
 
     def test_mcp_and_llmhosts(self):
         """The MCPClient tools and the LLMHost report parse."""

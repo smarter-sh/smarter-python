@@ -1,5 +1,5 @@
 """
-Typed models of every SAM (Smarter Application Manifest) kind, generated from the Smarter platform's JSON Schemas.
+Typed models of every SAM (Smarter Application Manifest) kind, generated from the Smarter Project's JSON Schemas.
 
 Each model describes a complete manifest of its kind: ``apiVersion``, ``kind``, ``metadata``,
 ``spec`` and the read-only ``status``. Use them to build manifests in code, with your editor's
@@ -23,11 +23,17 @@ Do not edit: run ``scripts/generate_sam_models.py``.
 from .account import SAMAccount
 from .apiconnection import SAMApiConnection
 from .apiplugin import SAMApiPlugin
+from .authtoken import SAMAuthToken
 from .base import SAMModel
 from .budget import SAMBudget
+from .catalog import SAMCatalog
 from .customdomain import SAMCustomDomain
+from .database import SAMDatabase
+from .filelibraryplugin import SAMFileLibraryPlugin
+from .filestore import SAMFileStore
 from .guardrail import SAMGuardrail
 from .imagesearchplugin import SAMImageSearchPlugin
+from .interview import SAMInterview
 from .llmclient import SAMLLMClient
 from .llmhost import SAMLLMHost
 from .llmhostcompute import SAMLLMHostCompute
@@ -42,6 +48,7 @@ from .skillplugin import SAMSkillPlugin
 from .smarterauthtoken import SAMSmarterAuthToken
 from .sqlconnection import SAMSqlConnection
 from .sqlplugin import SAMSqlPlugin
+from .staticplugin import SAMStaticPlugin
 from .user import SAMUser
 from .vectorsearch import SAMVectorsearch
 from .vectorstore import SAMVectorstore
@@ -51,10 +58,16 @@ SAM_MODELS: dict[str, type[SAMModel]] = {
     "Account": SAMAccount,
     "ApiConnection": SAMApiConnection,
     "ApiPlugin": SAMApiPlugin,
+    "AuthToken": SAMAuthToken,
     "Budget": SAMBudget,
+    "Catalog": SAMCatalog,
     "CustomDomain": SAMCustomDomain,
+    "Database": SAMDatabase,
+    "FileLibraryPlugin": SAMFileLibraryPlugin,
+    "FileStore": SAMFileStore,
     "Guardrail": SAMGuardrail,
     "ImageSearchPlugin": SAMImageSearchPlugin,
+    "Interview": SAMInterview,
     "LLMClient": SAMLLMClient,
     "LLMHost": SAMLLMHost,
     "LLMHostCompute": SAMLLMHostCompute,
@@ -69,6 +82,7 @@ SAM_MODELS: dict[str, type[SAMModel]] = {
     "SmarterAuthToken": SAMSmarterAuthToken,
     "SqlConnection": SAMSqlConnection,
     "SqlPlugin": SAMSqlPlugin,
+    "StaticPlugin": SAMStaticPlugin,
     "User": SAMUser,
     "Vectorsearch": SAMVectorsearch,
     "Vectorstore": SAMVectorstore,
@@ -94,10 +108,16 @@ __all__ = [
     "SAMAccount",
     "SAMApiConnection",
     "SAMApiPlugin",
+    "SAMAuthToken",
     "SAMBudget",
+    "SAMCatalog",
     "SAMCustomDomain",
+    "SAMDatabase",
+    "SAMFileLibraryPlugin",
+    "SAMFileStore",
     "SAMGuardrail",
     "SAMImageSearchPlugin",
+    "SAMInterview",
     "SAMLLMClient",
     "SAMLLMHost",
     "SAMLLMHostCompute",
@@ -112,6 +132,7 @@ __all__ = [
     "SAMSmarterAuthToken",
     "SAMSqlConnection",
     "SAMSqlPlugin",
+    "SAMStaticPlugin",
     "SAMUser",
     "SAMVectorsearch",
     "SAMVectorstore",

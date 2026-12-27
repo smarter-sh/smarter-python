@@ -24,7 +24,7 @@ TF_STATE_BUCKET = $(AWS_ACCOUNT_ID)-terraform-tfstate-smarter
 .PHONY: all help init check-python test test-live coverage build clean \
 	python-requirements sam-models contracts lint analyze pre-commit-init pre-commit-run \
 	sphinx-build sphinx-linkcheck sphinx-publish terraform-init terraform-plan terraform-apply \
-	release-dry-run release
+	release-dry-run release release-publish
 
 # Default target executed when no arguments are given to make.
 all: help
@@ -69,7 +69,7 @@ test:
 	@echo "==============================================================================="
 	$(BIN)/python -m unittest discover -s tests -t .
 
-# the SDK against a running Smarter platform, e.g. the local one:
+# the SDK against a running Smarter installation, e.g. the local one:
 # SMARTER_BASE_URL=http://localhost:9357 SMARTER_API_KEY=... make test-live
 # These prompt an LLMClient, which makes billable LLM requests.
 test-live:
@@ -198,13 +198,21 @@ release:
 	gh workflow run release.yml --ref $(RELEASE_BRANCH) -f dry_run=false
 	@echo "Follow it with: gh run watch"
 
+release-publish:
+	@test -n "$(TAG)" || { echo "Usage: make release-publish TAG=v1.2.3 [RELEASE_BRANCH=alpha]"; exit 1; }
+	@echo "==============================================================================="
+	@echo "Starting the Release workflow on $(RELEASE_BRANCH) to publish the existing release $(TAG) ..."
+	@echo "==============================================================================="
+	gh workflow run release.yml --ref $(RELEASE_BRANCH) -f dry_run=false -f publish_tag=$(TAG)
+	@echo "Follow it with: gh run watch"
+
 help:
 	@echo '===================================================================='
 	@echo 'init                   - Create venv from requirements/local.txt, install the package and the git hooks'
 	@echo 'python-requirements    - Compile requirements/in/*.in into the pinned requirements/*.txt, and install them'
 	@echo 'check-python           - Verify that Python 3.10 or newer is installed'
 	@echo 'test                   - Run the unit tests, which never reach a platform'
-	@echo 'test-live              - Test against a running Smarter platform (SMARTER_BASE_URL, SMARTER_API_KEY)'
+	@echo 'test-live              - Test against a running Smarter installation (SMARTER_BASE_URL, SMARTER_API_KEY)'
 	@echo 'coverage               - Run the unit tests with a coverage report, and write coverage.xml'
 	@echo 'build                  - Build the sdist and wheel into dist/, and check them'
 	@echo 'clean                  - Remove build, test and coverage artifacts'
@@ -226,4 +234,5 @@ help:
 	@echo '<************************** Release **************************>'
 	@echo 'release-dry-run        - Run the Release workflow as a dry run: CI, then the next version'
 	@echo 'release                - Release and publish: CI, tag, GitHub release, TestPyPI, PyPI (RELEASE_BRANCH)'
+	@echo 'release-publish        - Publish an existing release tag that its run failed to publish (TAG=v1.2.3)'
 	@echo '===================================================================='

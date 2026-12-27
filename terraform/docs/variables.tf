@@ -3,8 +3,9 @@
 #------------------------------------------------------------------------------
 
 variable "aws_account_id" {
-  description = "The AWS account to operate on. make passes it as TF_VAR_aws_account_id, from the caller's credentials."
+  description = "The only AWS account this stack may operate on. make passes it as TF_VAR_aws_account_id; when unset, the AWS profile's account is used without the check."
   type        = string
+  default     = null
 }
 
 variable "aws_region" {
@@ -23,6 +24,18 @@ variable "hosted_zone_name" {
   description = "The Route53 hosted zone that the site's records go in."
   type        = string
   default     = "smarter.sh"
+}
+
+variable "github_repository" {
+  description = "The GitHub repository whose Release workflow publishes the site, as owner/name."
+  type        = string
+  default     = "smarter-sh/smarter-python"
+}
+
+variable "github_environment" {
+  description = "The GitHub environment of the Release workflow's publish-docs job: the only job that can assume the publisher role."
+  type        = string
+  default     = "docs"
 }
 
 locals {

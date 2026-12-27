@@ -1,61 +1,117 @@
 """
-SAM model of the ``Vectorstore`` kind, generated from the Smarter platform's JSON Schema.
+Vectorstore: A vector database of your documents, so that an LLM can answer from them.
 
-Do not edit: run ``scripts/generate_sam_models.py``. See :mod:`smarter.models.sam`.
+See `Vectorstore <https://docs.smarter.sh/smarter-resources/smarter-vectorstore.html>`__ in the Smarter documentation.
 """
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 from enum import Enum
-from typing import Any, Optional, Union
-from uuid import UUID
+from typing import Annotated
 
-from pydantic import Field, conint, constr
+from pydantic import ConfigDict, Field
 
 from smarter.models.sam.base import SAMModel
 
 
 class SAMDependency(SAMModel):
-    """A resource that depends on the resource that a manifest describes."""
+    """
+    A reference to a dependent resource, in the ``status.dependencies`` of a manifest.
+
+    A resource can't be deleted while other resources refer to it. ``status.dependencies`` lists them. For example, if
+    the LLMClient ``support_bot`` lists the Guardrail ``pii_redactor`` in its ``spec.guardrails``, then ``describe``
+    returns the Guardrail with the dependency ``{"kind": "LLMClient", "name": "support_bot"}``. To delete the Guardrail,
+    first remove it from the LLMClient's manifest, or delete the LLMClient.
+
+    The list contains only the resources that the caller may read. A deletion can therefore fail although the list is
+    empty, because a resource in another account refers to this one.
+
+    **Fields**
+
+    - ``kind``: the dependent resource's SAM kind.
+    - ``name``: the dependent resource's name.
+    """
 
     kind: str = Field(..., title="Kind")
     """
-    Kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient.
+    The dependent resource's SAM kind, e.g. LLMClient.
 
     Read only.
     """
     name: str = Field(..., title="Name")
     """
-    Name[String]: The name of the resource that depends on this resource.
+    The dependent resource's name, e.g. support_bot.
 
     Read only.
     """
 
 
-class SAMVectorstoreEmbeddings(SAMModel):
-    """Vectorstore.spec.embeddings: how documents and queries are turned into vectors."""
+class Status(Enum):
+    """Whether the requirement is met: True, False, or Unknown until it is checked."""
 
-    batchSize: conint(ge=1, le=1000) | None = Field(64, title="Batchsize")
-    """Vectorstore.__init__.embeddings.batchSize: chunks per embeddings request and upsert."""
-    chunkOverlap: conint(ge=0, le=2000) | None = Field(200, title="Chunkoverlap")
-    """Vectorstore.__init__.embeddings.chunkOverlap: characters shared by consecutive chunks."""
-    chunkSize: conint(ge=100, le=8000) | None = Field(1000, title="Chunksize")
-    """Vectorstore.__init__.embeddings.chunkSize: characters per chunk."""
-    dimensions: conint(ge=1, le=20000) | None = Field(None, title="Dimensions")
+    True_ = "True"
+    False_ = "False"
+    Unknown = "Unknown"
+
+
+class Type(Enum):
+    """The requirement that the condition describes: Credentials, Volume, Server or Index."""
+
+    Credentials = "Credentials"
+    Volume = "Volume"
+    Server = "Server"
+    Index = "Index"
+
+
+class SAMVectorstoreCondition(SAMModel):
     """
-    Vectorstore.__init__.embeddings.dimensions: ask the model for vectors of this size, if it supports it, e.g. text-embedding-3.
+    One of the things that a Vectorstore's database needs before it is ready, and whether it has it.
+
+    A deploy has several independent points of failure, e.g. a refused api key, a volume that isn't
+    bound, or a server whose image can't be pulled. Each is a condition, as in Kubernetes: its
+    ``status`` is ``True`` when it is met, ``False`` when it isn't, and ``Unknown`` before it is
+    checked. A Pinecone or Qdrant Cloud Vectorstore has the conditions ``Credentials`` and ``Index``,
+    and a self-hosted one also ``Volume`` and ``Server``.
+
+    Read only.
+    """
+
+    lastTransitionTime: datetime | None = Field(None, title="Lasttransitiontime")
+    """When the status last changed."""
+    message: str | None = Field("", title="Message")
+    """The reason for the status, as a sentence."""
+    reason: str | None = Field("", title="Reason")
+    """The reason for the status, as one word, e.g. Bound or ImagePullBackOff."""
+    status: Status = Field(..., title="Status")
+    """Whether the requirement is met: True, False, or Unknown until it is checked."""
+    type: Type = Field(..., title="Type")
+    """The requirement that the condition describes: Credentials, Volume, Server or Index."""
+
+
+class SAMVectorstoreEmbeddings(SAMModel):
+    """How documents and queries are split into chunks and converted to vectors."""
+
+    batchSize: Annotated[int, Field(ge=1, le=1000)] | None = Field(64, title="Batchsize")
+    """The number of chunks in each request to the embeddings API, and in each write to the database."""
+    chunkOverlap: Annotated[int, Field(ge=0, le=2000)] | None = Field(200, title="Chunkoverlap")
+    """The number of characters that consecutive chunks have in common."""
+    chunkSize: Annotated[int, Field(ge=100, le=8000)] | None = Field(1000, title="Chunksize")
+    """The number of characters in each chunk of a document."""
+    dimensions: Annotated[int, Field(ge=1, le=20000)] | None = Field(None, title="Dimensions")
+    """
+    The number of dimensions to request from a model that supports several, e.g. text-embedding-3-small.
 
     It must equal index.dimension.
     """
-    model: constr(min_length=1) = Field(..., title="Model")
-    """Vectorstore.__init__.embeddings.model: the embeddings model, e.g. text-embedding-3-small."""
-    provider: constr(min_length=1) = Field(..., title="Provider")
-    """Vectorstore.__init__.embeddings.provider: a Provider with an OpenAI-compatible embeddings API, e.g. openai."""
+    model: Annotated[str, Field(min_length=1)] = Field(..., title="Model")
+    """The embeddings model, e.g. text-embedding-3-small."""
+    provider: Annotated[str, Field(min_length=1)] = Field(..., title="Provider")
+    """The name of a Provider with an OpenAI-compatible embeddings API, e.g. openai."""
 
 
 class Metric(Enum):
-    """Vectorstore.__init__.index.metric: the distance metric."""
+    """How the similarity of two vectors is measured: cosine, euclidean or dotproduct."""
 
     cosine = "cosine"
     euclidean = "euclidean"
@@ -63,76 +119,74 @@ class Metric(Enum):
 
 
 class SAMVectorstoreIndex(SAMModel):
-    """Vectorstore.spec.index: the index (Pinecone), or collection (Qdrant), of the database."""
+    """The Pinecone index, or Qdrant collection, that holds the vectors."""
 
     deletionProtection: bool | None = Field(False, title="Deletionprotection")
-    """Vectorstore.__init__.index.deletionProtection: refuse to destroy the database."""
-    dimension: conint(ge=1, le=20000) = Field(..., title="Dimension")
-    """Vectorstore.__init__.index.dimension: of the embeddings model's vectors."""
-    metric: Metric | None = Field("cosine", title="Metric")
-    """Vectorstore.__init__.index.metric: the distance metric."""
-    name: constr(max_length=45) | None = Field(None, title="Name")
+    """Whether Smarter refuses to destroy the database."""
+    dimension: Annotated[int, Field(ge=1, le=20000)] = Field(..., title="Dimension")
+    """The number of dimensions of each vector, which the embeddings model determines."""
+    metric: Metric | None = Field(Metric.cosine, title="Metric")
+    """How the similarity of two vectors is measured: cosine, euclidean or dotproduct."""
+    name: Annotated[str, Field(max_length=45)] | None = Field(None, title="Name")
     """
-    Vectorstore.__init__.index.name: the index or collection's name, in lowercase letters, digits and hyphens.
+    The index or collection's name, in lowercase letters, digits and hyphens.
 
     Defaults to the manifest's name, with the account number for a managed service.
     """
 
 
 class SAMVectorstoreMaintenance(SAMModel):
-    """Vectorstore.spec.maintenance: what Celery Beat does, besides checking its status."""
+    """The snapshots that Smarter takes of a Vectorstore."""
 
-    snapshotIntervalHours: conint(ge=1, le=720) | None = Field(24, title="Snapshotintervalhours")
-    """Vectorstore.__init__.maintenance.snapshotIntervalHours: how often."""
-    snapshotRetention: conint(ge=1, le=100) | None = Field(7, title="Snapshotretention")
+    snapshotIntervalHours: Annotated[int, Field(ge=1, le=720)] | None = Field(24, title="Snapshotintervalhours")
+    """The number of hours between snapshots."""
+    snapshotRetention: Annotated[int, Field(ge=1, le=100)] | None = Field(7, title="Snapshotretention")
     """
-    Vectorstore.__init__.maintenance.snapshotRetention: how many are kept.
+    The number of snapshots to keep.
 
     Older ones are deleted.
     """
     snapshots: bool | None = Field(True, title="Snapshots")
-    """Vectorstore.__init__.maintenance.snapshots: take Qdrant snapshots, or Pinecone backups."""
+    """Whether to take snapshots of a Qdrant database, or backups of a Pinecone one."""
 
 
 class SAMVectorstoreMetadata(SAMModel):
-    """Smarter API Vectorstore Manifest - Metadata class."""
-
-    annotations: None | (
-        list[dict[str, str | int | float | bool | date | datetime | UUID | bytes | list | dict[str, Any]]]
-    ) = Field(None, title="Annotations")
     """
-    The manifest annotations.
+    The ``metadata`` of a Vectorstore.
 
-    Used for storing arbitrary metadata as
-                key-value pairs. Example: [{'smarter.sh/test-manifest/project-name': 'Scooby dooby do'}]. The
-                key should be a valid url-friendly string. The value accepts
-                multi-line string values (YAML block scalars) and various scalar types including
-                str, int, float, bool, datetime.date, datetime.datetime, decimal.Decimal, uuid.UUID, bytes, list, dict.
+    A Vectorsearch refers to the store by its ``name``.
+    """
+
+    annotations: dict[str, str] | None = Field(
+        None,
+        examples=[{"acme.com/crm-account-id": "A-10042", "smarter.sh/llmclient/use-case": "customer support"}],
+        title="Annotations",
+    )
+    """
+    Annotations, as in Kubernetes: a map of keys to string values that clients and integrations attach to a resource for their own purposes, e.g. to associate it with a resource in another system.
+
+    A key is an optional DNS-subdomain prefix that names its owner, then a slash and a name of one or more slash-separated segments, e.g. 'acme.com/crm-account-id'. The prefix 'smarter.sh' and its subdomains are reserved for the Smarter Project. Values are strings: unquoted YAML scalars such as true, 42 or dates are converted to strings, and structured data belongs in a JSON string. All annotations together are limited to 256 KiB. The list of one-key maps of older manifests, e.g. [{'acme.com/crm-account-id': 'A-10042'}], is also accepted.
     """
     description: str | None = Field(..., title="Description")
-    """
-    The description for this resource.
-
-    Be brief. Keep it under 255 characters.
-    """
+    """The purpose of the resource, in fewer than 255 characters."""
     name: str = Field(..., title="Name")
-    """The camelCase name of the manifest resource."""
+    """
+    The name of the resource, in snake case, e.g. support_bot.
+
+    At most 50 characters.
+    """
     tags: list[str] | None = Field(None, title="Tags")
     """
-    The tags of the manifest.
+    Labels for categorizing and finding resources.
 
-    Used for generic resource categorization and search. Example: ['tag1', 'tag2']
+    Example: ['support', 'english'].
     """
     version: str | None = Field(..., title="Version")
-    """
-    The semantic version of the manifest.
-
-    Example: 0.1.0
-    """
+    """The author's own version of the manifest, as a semantic version, e.g. 0.1.0."""
 
 
 class Cloud(Enum):
-    """Vectorstore.__init__.pinecone.cloud."""
+    """The cloud in which the index runs: aws, gcp or azure."""
 
     aws = "aws"
     gcp = "gcp"
@@ -140,161 +194,267 @@ class Cloud(Enum):
 
 
 class SAMVectorstorePinecone(SAMModel):
-    """Vectorstore.spec.pinecone: where Pinecone runs a serverless index."""
+    """The cloud and region in which Pinecone runs a serverless index."""
 
-    cloud: Cloud | None = Field("aws", title="Cloud")
-    """Vectorstore.__init__.pinecone.cloud."""
-    region: constr(min_length=1) | None = Field("us-east-1", title="Region")
-    """Vectorstore.__init__.pinecone.region."""
+    cloud: Cloud | None = Field(Cloud.aws, title="Cloud")
+    """The cloud in which the index runs: aws, gcp or azure."""
+    region: Annotated[str, Field(min_length=1)] | None = Field("us-east-1", title="Region")
+    """The cloud region in which the index runs, e.g. us-east-1."""
 
 
 class SAMVectorstoreSelfHosted(SAMModel):
-    """Vectorstore.spec.selfHosted: the Qdrant server that Smarter runs on Kubernetes."""
+    """The resources of the Qdrant server that Smarter runs on Kubernetes."""
 
     cpu: str | None = Field("500m", title="Cpu")
-    """Vectorstore.__init__.selfHosted.cpu: requested, e.g. 500m."""
+    """The CPU request of the server, e.g. 500m."""
     image: str | None = Field("qdrant/qdrant:v1.19.1", title="Image")
-    """Vectorstore.__init__.selfHosted.image: the Qdrant image."""
+    """The container image of the Qdrant server."""
     memory: str | None = Field("1Gi", title="Memory")
-    """Vectorstore.__init__.selfHosted.memory: requested, e.g. 1Gi."""
+    """The memory request of the server, e.g. 1Gi."""
     storage: str | None = Field("10Gi", title="Storage")
-    """Vectorstore.__init__.selfHosted.storage: the size of its volume, e.g. 10Gi."""
+    """The size of the volume that holds the vectors, e.g. 10Gi."""
     storageClass: str | None = Field(None, title="Storageclass")
     """
-    Vectorstore.__init__.selfHosted.storageClass: of its volume.
+    The Kubernetes storage class of the volume.
 
-    Defaults to the cluster's.
+    Defaults to the cluster's default class.
     """
 
 
 class Backend(Enum):
-    """Vectorstore.__init__.backend: qdrant or pinecone."""
+    """The vector database: qdrant or pinecone."""
 
     qdrant = "qdrant"
     pinecone = "pinecone"
 
 
 class Hosting(Enum):
-    """Vectorstore.__init__.hosting: self_hosted, run by Smarter on Kubernetes (qdrant only), or managed, a service reached through the ApiConnection in connection."""
+    """Where the database runs: self_hosted, on the platform's Kubernetes cluster (qdrant only), or managed, at a cloud service that Smarter reaches through the ApiConnection in connection."""
 
     self_hosted = "self_hosted"
     managed = "managed"
 
 
+class Sharing(Enum):
+    """
+    Who may see the resource: private or shared.
+
+    A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.
+    """
+
+    private = "private"
+    shared = "shared"
+
+
 class SAMVectorstoreSpec(SAMModel):
-    """Smarter API Vectorstore Manifest Vectorstore.spec."""
+    """The ``spec`` of a Vectorstore manifest: the database, where it runs, and how text becomes vectors."""
 
     backend: Backend = Field(..., title="Backend")
-    """Vectorstore.__init__.backend: qdrant or pinecone."""
+    """The vector database: qdrant or pinecone."""
     connection: str | None = Field(None, title="Connection")
     """
-    Vectorstore.__init__.connection: managed only.
+    The name of the ApiConnection with the URL and API key of the cloud service, e.g. https://api.pinecone.io or the URL of a Qdrant Cloud cluster.
 
-    The name of an ApiConnection with the service's URL and API key Secret, e.g. https://api.pinecone.io, or a Qdrant Cloud cluster's URL.
+    Only with managed hosting.
     """
     embeddings: SAMVectorstoreEmbeddings
-    """Vectorstore.__init__.embeddings."""
-    hosting: Hosting | None = Field("managed", title="Hosting")
-    """Vectorstore.__init__.hosting: self_hosted, run by Smarter on Kubernetes (qdrant only), or managed, a service reached through the ApiConnection in connection."""
+    hosting: Hosting | None = Field(Hosting.managed, title="Hosting")
+    """Where the database runs: self_hosted, on the platform's Kubernetes cluster (qdrant only), or managed, at a cloud service that Smarter reaches through the ApiConnection in connection."""
     index: SAMVectorstoreIndex
-    """Vectorstore.__init__.index."""
+    """The index, or collection, that holds the vectors."""
     isActive: bool | None = Field(True, title="Isactive")
-    """Vectorstore.__init__.isActive: whether it may be used."""
+    """Whether the Vectorstore can be used."""
     maintenance: SAMVectorstoreMaintenance | None = None
-    """Vectorstore.__init__.maintenance."""
+    """The snapshots that Smarter takes of the database."""
     pinecone: SAMVectorstorePinecone | None = None
-    """Vectorstore.__init__.pinecone: pinecone only."""
+    """
+    The cloud and region of the index.
+
+    Only with the pinecone backend.
+    """
     selfHosted: SAMVectorstoreSelfHosted | None = None
-    """Vectorstore.__init__.selfHosted: self_hosted only."""
+    """
+    The resources of the Qdrant server.
+
+    Only with self_hosted hosting.
+    """
+    sharing: Sharing | None = Field(None, title="Sharing")
+    """
+    Who may see the resource: private or shared.
+
+    A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.
+    """
 
 
 class SAMVectorstoreStatus(SAMModel):
     """
-    Smarter API Vectorstore Manifest - Status class.
+    The state, address and contents of a Vectorstore.
 
     Read only.
     """
 
     accountNumber: str = Field(..., title="Accountnumber")
     """
-    Vectorstore.status.accountNumber: the owner's account.
+    The account number of the Vectorstore's owner.
 
     Read only.
     """
     apiKeySecret: str | None = Field(None, title="Apikeysecret")
-    """Vectorstore.status.apiKeySecret: the Secret with a self-hosted database's API key."""
+    """
+    The name of the Secret that holds the API key of a self-hosted database.
+
+    Read only.
+    """
+    attempt: int | None = Field(None, title="Attempt")
+    """
+    The number of times that the last deploy has checked the database.
+
+    Read only.
+    """
+    conditions: list[SAMVectorstoreCondition] | None = Field(None, title="Conditions")
+    """
+    The requirements that the database must meet to be ready, as of the last deploy or check.
+
+    Read only.
+    """
     created: datetime = Field(..., title="Created")
     """
-    The date in which this resource was created.
+    When the resource was created.
 
     Read only.
     """
     dependencies: list[SAMDependency] | None = Field(None, title="Dependencies")
     """
-    Dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted.
+    The resources that refer to this one.
 
-    Lists only the resources that you can read. Read only.
+    It can't be deleted until each of them is deleted, or no longer refers to it. Lists only the resources that you can read. Read only.
     """
     deployedAt: datetime | None = Field(None, title="Deployedat")
+    """
+    When the Vectorstore was deployed.
+
+    Read only.
+    """
     documentCount: int | None = Field(0, title="Documentcount")
-    """Vectorstore.status.documentCount: its documents."""
+    """
+    The number of documents that have been loaded.
+
+    Read only.
+    """
     endpoint: str | None = Field(None, title="Endpoint")
-    """Vectorstore.status.endpoint: where it is reached."""
+    """
+    The URL of the database.
+
+    Read only.
+    """
     indexName: str | None = Field(None, title="Indexname")
-    """Vectorstore.status.indexName: the Pinecone index, or Qdrant collection."""
+    """
+    The name of the Pinecone index or Qdrant collection.
+
+    Read only.
+    """
     lastCheckedAt: datetime | None = Field(None, title="Lastcheckedat")
+    """
+    When Smarter last checked the database.
+
+    Read only.
+    """
+    lastError: str | None = Field(None, title="Lasterror")
+    """
+    The last error of the last deploy, even if a later attempt succeeded.
+
+    Read only.
+    """
     lastMaintenanceAt: datetime | None = Field(None, title="Lastmaintenanceat")
+    """
+    When maintenance last ran.
+
+    Read only.
+    """
     lastSnapshotAt: datetime | None = Field(None, title="Lastsnapshotat")
+    """
+    When the last snapshot was taken.
+
+    Read only.
+    """
+    maxAttempts: int | None = Field(None, title="Maxattempts")
+    """
+    The number of checks after which a deploy fails.
+
+    Read only.
+    """
     message: str | None = Field(None, title="Message")
-    """Vectorstore.status.message: why, if it failed."""
+    """
+    What a deploy in progress is waiting for, or why the last one failed.
+
+    Read only.
+    """
     modified: datetime = Field(..., title="Modified")
     """
-    The date in which this resource was most recently changed.
+    When the resource was last changed.
+
+    Read only.
+    """
+    nextRetryAt: datetime | None = Field(None, title="Nextretryat")
+    """
+    When a deploy in progress checks the database again.
 
     Read only.
     """
     recordLocator: str = Field(..., title="Recordlocator")
     """
-    RecordLocator[String]: An optional identifier used to locate the resource record associated with this manifest.
+    The resource's unique identifier in Smarter's reports and logs.
 
     Read only.
     """
     snapshotCount: int | None = Field(0, title="Snapshotcount")
-    """Vectorstore.status.snapshotCount: its snapshots, or backups."""
+    """
+    The number of snapshots or backups that are kept.
+
+    Read only.
+    """
     username: str = Field(..., title="Username")
     """
-    Vectorstore.status.username: the owner.
+    The username of the Vectorstore's owner.
 
     Read only.
     """
     vectorCount: int | None = Field(0, title="Vectorcount")
-    """Vectorstore.status.vectorCount: as of lastCheckedAt."""
+    """
+    The number of vectors in the database at lastCheckedAt.
+
+    Read only.
+    """
     vectorstoreStatus: str = Field(..., title="Vectorstorestatus")
-    """Vectorstore.status.vectorstoreStatus: pending, provisioning, ready, stopped, failed or deleting."""
+    """
+    The state of the Vectorstore: pending, provisioning, ready, stopped, failed or deleting.
+
+    Read only.
+    """
 
 
 class SAMVectorstore(SAMModel):
-    """Smarter API Manifest - Vectorstore."""
+    """The manifest of a Vectorstore: a vector database of documents, which an LLM can search by meaning."""
 
+    model_config = ConfigDict(
+        json_schema_extra={
+            "externalDocs": {
+                "description": "The documentation of Vectorstore.",
+                "url": "https://docs.smarter.sh/smarter-resources/smarter-vectorstore.html",
+            }
+        },
+    )
     apiVersion: str = Field(..., title="Apiversion")
-    """
-    ApiVersion[String]: Required.
-
-    The API version of the AbstractSAMBase.
-    """
+    """The version of the manifest's format: smarter.sh/v1."""
     kind: str = Field(..., title="Kind")
-    """
-    Kind[String]: Required.
-
-    The kind of resource described by the manifest.
-    """
+    """The kind of resource that the manifest declares."""
     metadata: SAMVectorstoreMetadata
-    """Vectorstore.metadata[obj]: Required, the Vectorstore metadata."""
+    """The name, description, version, tags and annotations of the Vectorstore."""
     spec: SAMVectorstoreSpec
-    """Vectorstore.spec[obj]: Required, the Vectorstore specification."""
+    """The settings of the Vectorstore."""
     status: SAMVectorstoreStatus | None = None
     """
-    Vectorstore.status[obj]: Optional, Read-only.
+    What Smarter reports about the Vectorstore.
 
-    Stateful status information about the Vectorstore.
+    Read only: it is ignored when a manifest is applied.
     """

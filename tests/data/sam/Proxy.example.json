@@ -2,11 +2,9 @@
   "apiVersion": "smarter.sh/v1",
   "kind": "Proxy",
   "metadata": {
-    "annotations": [
-      {
-        "smarter.sh/proxy/documentation": "https://docs.claude.com/en/api/messages"
-      }
-    ],
+    "annotations": {
+      "smarter.sh/proxy/documentation": "https://docs.claude.com/en/api/messages"
+    },
     "description": "Passthrough access to Anthropic's Messages API, with an API key that Smarter keeps.",
     "name": "example_anthropic",
     "tags": [
@@ -28,10 +26,16 @@
       "scheme": ""
     },
     "baseUrl": "https://api.anthropic.com/v1/",
+    "customDomain": null,
+    "guardrails": [
+      "pii_redaction_input",
+      "moderation_output"
+    ],
     "headers": {
       "anthropic-version": "2023-06-01"
     },
     "isActive": true,
+    "journalBodies": true,
     "provider": "anthropic",
     "timeout": 120
   }

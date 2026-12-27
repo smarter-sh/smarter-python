@@ -2,7 +2,7 @@
 The exceptions of the Smarter Python SDK.
 
 Every exception that the SDK raises is a :class:`SmarterError`, so a caller can catch them all with
-one ``except`` clause. This follows the Smarter platform's own rule (ADR-012) that exceptions
+one ``except`` clause. This follows the Smarter Project's own rule (ADR-012) that exceptions
 subclass one hierarchy.
 
 The api errors mirror the http status that the Smarter api returned:
@@ -20,6 +20,7 @@ The api errors mirror the http status that the Smarter api returned:
         └── APIStatusError               the api returned a 4xx or 5xx status
             ├── BadRequestError          400
             ├── AuthenticationError      401
+            ├── PaymentRequiredError     402
             ├── PermissionDeniedError    403
             ├── NotFoundError            404, also a ResourceNotFoundError
             ├── ConflictError            409
@@ -52,7 +53,11 @@ class SmarterValueError(SmarterError, ValueError):
 
 
 class ResourceNotFoundError(SmarterError, LookupError):
-    """A resource was not found: the api answered 404 (:class:`NotFoundError`), or ``find()`` found no resource of that name."""
+    """
+    A resource was not found.
+
+    The api answered 404 (:class:`NotFoundError`), or ``find()`` found no resource of that name.
+    """
 
 
 class APIError(SmarterError):
@@ -89,7 +94,7 @@ class APIResponseValidationError(APIError):
     """
     The api's response does not match the SDK's model of it.
 
-    This usually means that the SDK and the Smarter platform are of incompatible versions.
+    This usually means that the SDK and the Smarter installation are of incompatible versions.
 
     :param response: The http response.
     :param body: The response's parsed JSON body.
@@ -126,7 +131,7 @@ class APIStatusError(APIError):
         self.error = error
 
     @property
-    def error_class(self) -> Optional[str]:
+    def error_class(self) -> str | None:
         """The name of the server-side exception class, e.g. ``SAMBrokerErrorNotFound``, when the platform sent it."""
         return self.error.errorClass if self.error else None
 
@@ -140,6 +145,16 @@ class BadRequestError(APIStatusError):
 
 class AuthenticationError(APIStatusError):
     """401: the api key is missing, invalid, or inactive."""
+
+
+class PaymentRequiredError(APIStatusError):
+    """
+    402: a budget refused the charge.
+
+    The platform's budgets lock an account, a user profile or a resource, e.g. a Vectorsearch or a
+    Proxy, once its spending limit is reached. Retrying won't help until the budget allows it again,
+    e.g. in its next period or after its limit is raised, so the SDK never retries a 402.
+    """
 
 
 class PermissionDeniedError(APIStatusError):
@@ -177,6 +192,7 @@ __all__ = [
     "ConflictError",
     "InternalServerError",
     "NotFoundError",
+    "PaymentRequiredError",
     "PermissionDeniedError",
     "RateLimitError",
     "ResourceNotFoundError",

@@ -98,6 +98,7 @@ class TestOpenApiContract(SmarterTestBase):
     """Test the SDK's requests against the platform's OpenAPI document, for the api families that it covers."""
 
     NOT_CALLED = {
+        "documents",
         "prompt",
         "prompt_config",
         "llmclient_plugin_retrieve",
@@ -105,12 +106,36 @@ class TestOpenApiContract(SmarterTestBase):
         "llmclient_customdomain_retrieve",
         "llmclient_extension_retrieve",
         "provider_model",
+        "llmclient_attachments",
+        "llmclient_feedback",
+        "llmclient_transcription",
+        "mcpclient_pins",
+        "mcpclient_pin_decision",
+        "appbuilder_connect",
+        "appbuilder_disconnect",
+        "appbuilder_next",
+        "appbuilder_result",
+        "appbuilder_sync",
+        "appbuilder_project_apply",
+        "appbuilder_project_cancel_team",
+        "appbuilder_project_create",
+        "appbuilder_project_events",
+        "appbuilder_project_file",
+        "appbuilder_project_list",
+        "appbuilder_project_rename",
+        "appbuilder_project_retrieve",
+        "appbuilder_project_save_secret",
     }
     """
     The operations that the SDK doesn't call.
 
     The cli's prompt commands, which it replaces with the chat api, and the reads of one related row of
-    an LLMClient, or of one model of a Provider, whose lists it reads instead.
+    an LLMClient, or of one model of a Provider, whose lists it reads instead. And the cli's documents
+    command, which lists, adds or removes the documents of a Vectorstore: the SDK doesn't cover it yet.
+
+    Nor does it cover App Builder's api and the cli's app commands, a chat's attachments, feedback and
+    transcription, and an MCPClient's pinned definitions yet. :mod:`smarter.models.chat` has the models of the
+    chat's three.
     """
 
     def setUp(self):
@@ -123,7 +148,7 @@ class TestOpenApiContract(SmarterTestBase):
             pattern = "^/api/v1" + re.sub(r"\\{[^/]+\\}", "[^/]+", re.escape(template)) + "$"
             if re.match(pattern, path) and method.lower() in item:
                 return item[method.lower()]["operationId"]
-        self.fail(f"{method} {path} is not in the platform's OpenAPI document.")
+        raise self.failureException(f"{method} {path} is not in the platform's OpenAPI document.")
 
     def test_requests_are_published(self):
         """Every request of the SDK to a documented family is an operation, and the SDK calls every operation."""
@@ -132,6 +157,13 @@ class TestOpenApiContract(SmarterTestBase):
         self.addCleanup(directory.cleanup)
         upload = Path(directory.name) / "notes.txt"
         upload.write_text("Some notes.", encoding="utf-8")
+        archive = Path(directory.name) / "weather-0.2.1.zip"
+        archive.write_bytes(b"PK")
+
+        def stream() -> None:
+            with self.client.llm_clients.stream(12, "Hello") as events:
+                list(events)
+
         calls = [
             lambda: self.client.manifests.apply(manifest),
             lambda: self.client.manifests.validate(manifest),
@@ -147,24 +179,24 @@ class TestOpenApiContract(SmarterTestBase):
             self.client.version,
             self.client.status,
             self.client.kinds,
-            lambda: self.client.llm_clients.list(),
+            self.client.llm_clients.list,
             lambda: self.client.llm_clients.retrieve("rMTAwMDAxMgx"),
             lambda: self.client.llm_clients.plugins(12),
             lambda: self.client.llm_clients.extensions(12),
             lambda: self.client.llm_clients.api_keys(12),
             lambda: self.client.llm_clients.custom_domains(12),
-            lambda: self.client.guardrails.list(),
+            self.client.guardrails.list,
             lambda: self.client.guardrails.retrieve("rMTAwMDAwMQx"),
             lambda: self.client.guardrails.evaluate(1, "hello"),
             lambda: self.client.guardrails.events(1, reviewed=False),
-            lambda: self.client.secrets.list(),
+            self.client.secrets.list,
             lambda: self.client.secrets.retrieve(1),
-            lambda: self.client.mcp_clients.list(),
+            self.client.mcp_clients.list,
             lambda: self.client.mcp_clients.retrieve("rMTAwMDAwMQx"),
             lambda: self.client.mcp_clients.tools(1, refresh=True),
             lambda: self.client.mcp_clients.refresh(1),
             lambda: self.client.mcp_clients.call_tool(1, "add_numbers", {"a": 1, "b": 2}),
-            lambda: self.client.vectorstores.list(),
+            self.client.vectorstores.list,
             lambda: self.client.vectorstores.retrieve("rMTAwMDAwMQx"),
             lambda: self.client.vectorstores.status(1),
             lambda: self.client.vectorstores.deploy(1),
@@ -178,45 +210,66 @@ class TestOpenApiContract(SmarterTestBase):
             lambda: self.client.vectorstores.snapshots(1),
             lambda: self.client.vectorstores.create_snapshot(1),
             lambda: self.client.vectorstores.restore(1, 3),
-            lambda: self.client.llm_hosts.list(),
+            self.client.llm_hosts.list,
             lambda: self.client.llm_hosts.retrieve("rMTAwMDAwMQx"),
             lambda: self.client.llm_hosts.status(1),
             lambda: self.client.llm_hosts.logs(1, tail=20),
             lambda: self.client.llm_hosts.plan(1),
             lambda: self.client.llm_hosts.deploy(1),
             lambda: self.client.llm_hosts.undeploy(1, purge=True),
-            lambda: self.client.llm_hosts.report(),
+            self.client.llm_hosts.report,
             lambda: self.client.llm_hosts.discover(query="llama"),
             lambda: self.client.llm_hosts.discover_manifest("BAAI/bge-m3"),
-            lambda: self.client.plugins.list(),
+            self.client.plugins.list,
             lambda: self.client.plugins.retrieve(355),
-            lambda: self.client.providers.list(),
+            self.client.providers.list,
             lambda: self.client.providers.retrieve("openai"),
             lambda: self.client.providers.models("openai"),
-            lambda: self.client.proxies.list(),
-            lambda: self.client.orchestrators.list(),
+            self.client.proxies.list,
+            self.client.orchestrators.list,
             lambda: self.client.orchestrators.retrieve("rMTAwMDAwMQx"),
-            lambda: self.client.vectorsearches.list(),
+            lambda: self.client.orchestrators.run("rMTAwMDAwMQx", "Summarize the refund policy."),
+            lambda: self.client.orchestrators.runs(1),
+            lambda: self.client.orchestrators.run_status(1, 3),
+            self.client.vectorsearches.list,
             lambda: self.client.vectorsearches.retrieve(1),
-            lambda: self.client.accounts.list(),
+            lambda: self.client.vectorsearches.run("rMTAwMDAxMgx", "refunds", filter={"lang": "en"}),
+            self.client.extensions.list,
+            lambda: self.client.extensions.registry(refresh=True),
+            lambda: self.client.extensions.retrieve("weather"),
+            self.client.extensions.check_updates,
+            lambda: self.client.extensions.install("weather", version="0.2.1"),
+            lambda: self.client.extensions.upload(archive),
+            lambda: self.client.extensions.enable("weather"),
+            lambda: self.client.extensions.disable("weather"),
+            lambda: self.client.extensions.update("weather"),
+            lambda: self.client.extensions.rollback("weather", 3),
+            lambda: self.client.extensions.configure("weather", values={"weather_api_url": None}),
+            lambda: self.client.extensions.set_availability("weather", False, account_ids=[1]),
+            lambda: self.client.extensions.uninstall("weather"),
+            self.client.accounts.list,
             lambda: self.client.accounts.retrieve(1),
-            lambda: self.client.accounts.users.list(),
+            self.client.accounts.users.list,
             lambda: self.client.accounts.users.retrieve(1),
-            lambda: self.client.accounts.user_profiles.list(),
+            self.client.accounts.user_profiles.list,
             lambda: self.client.accounts.user_profiles.retrieve(1),
-            lambda: self.client.accounts.contacts.list(),
+            self.client.accounts.contacts.list,
             lambda: self.client.accounts.contacts.retrieve(1),
-            lambda: self.client.history.sessions(),
+            lambda: self.client.accounts.usage("7_days"),
+            self.client.accounts.data_exports.overview,
+            self.client.accounts.data_exports.start,
+            lambda: self.client.accounts.data_exports.retrieve(7),
+            self.client.history.sessions,
             lambda: self.client.history.session(1),
-            lambda: self.client.history.tool_calls(),
+            self.client.history.tool_calls,
             lambda: self.client.history.tool_call(1),
-            lambda: self.client.history.plugin_usage(),
+            self.client.history.plugin_usage,
             lambda: self.client.history.plugin_use(1),
             lambda: self.client.journal.list(page=2, search="apply"),
             lambda: self.client.journal.retrieve("0" * 64),
             lambda: self.client.llm_clients.config(12),
             lambda: self.client.llm_clients.prompt("rMTAwMDAxMgx", "Hello"),
-            lambda: list(self.client.llm_clients.stream(12, "Hello").__enter__()),
+            stream,
         ]
         for call in calls:
             try:
@@ -238,7 +291,9 @@ class TestOpenApiContract(SmarterTestBase):
 
 class TestRecordedResponses(unittest.TestCase):
     """
-    Test that the responses that the SDK's tests replay, recorded from a real platform, are valid under the platform's OpenAPI document.
+    Test that the responses that the SDK's tests replay are valid under the platform's OpenAPI document.
+
+    The responses were recorded from a real platform.
 
     A fixture that drifts from what the platform publishes would let the SDK's tests pass against a
     response that the platform never sends.
@@ -253,6 +308,7 @@ class TestRecordedResponses(unittest.TestCase):
         "llmclient_extensions": ("/llm-clients/{id}/extensions", "get"),
         "config": ("/llm-clients/{id}/config/", "post"),
         "prompt": ("/llm-clients/{id}/prompt/", "post"),
+        "prompt_workbench": ("/llm-clients/{id}/prompt/", "post"),
         "guardrails": ("/guardrails/", "get"),
         "guardrail_eval": ("/guardrails/{id}/evaluate/", "post"),
         "guardrail_events": ("/guardrails/{id}/events/", "get"),
@@ -275,17 +331,29 @@ class TestRecordedResponses(unittest.TestCase):
         "journal": ("/journal/", "get"),
         "plugin_usage": ("/prompts/history/plugin-usage/", "get"),
         "user_profiles": ("/accounts/user-profiles/", "get"),
+        "extensions": ("/extensions/", "get"),
+        "extension_registry": ("/extensions/registry/", "get"),
+        "extension": ("/extensions/{slug}/", "get"),
+        "extension_action": ("/extensions/{slug}/availability/", "post"),
+        "token_usage": ("/accounts/usage/", "get"),
+        "data_export_overview": ("/accounts/data-exports/", "get"),
+        "data_export": ("/accounts/data-exports/", "post", "202"),
+        "data_export_refused": ("/accounts/data-exports/", "post", "429"),
+        "vectorsearch_budget": ("/vectorsearches/{id}/vectorsearch/", "post", "402"),
+        "orchestration_run": ("/orchestrators/{id}/runs/{run_id}/", "get"),
     }
-    """Each fixture of tests/data/, by name, and the operation whose 200 response it is."""
+    """Each fixture of tests/data/, by name, and the operation whose response it is: its 200, or the status named."""
 
     def test_fixtures_are_valid(self):
+        """Each recorded response is valid under its operation's response schema for its status."""
         document = load("openapi.json")
         registry = Registry().with_resource(
             self.URI, Resource.from_contents(document, default_specification=DRAFT202012)
         )
-        for name, (path, method) in self.FIXTURES.items():
+        for name, (path, method, *status) in self.FIXTURES.items():
             with self.subTest(fixture=name):
-                schema = document["paths"][path][method]["responses"]["200"]["content"]["application/json"]["schema"]
+                response = document["paths"][path][method]["responses"][status[0] if status else "200"]
+                schema = response["content"]["application/json"]["schema"]
                 schema = json.loads(json.dumps(schema).replace('"#/components/', f'"{self.URI}#/components/'))
                 body = json.loads((CONTRACTS.parent / f"{name}.json").read_text(encoding="utf-8"))
                 errors = [

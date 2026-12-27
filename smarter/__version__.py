@@ -1,3 +1,5 @@
+"""The version of the package."""
+
 # DO NOT EDIT.
-# Managed via automated CI/CD in release.config.js and .github/workflows/semanticVersionBump.yml.
-__version__ = "0.5.2"
+# Managed by semantic-release, through release.config.js.
+__version__ = "1.1.2"

@@ -1,51 +1,50 @@
 """
-SAM model of the ``ImageSearchPlugin`` kind, generated from the Smarter platform's JSON Schema.
+ImageSearchPlugin: A tool that searches the web for images, and gives the LLM their urls to show in the chat.
 
-Do not edit: run ``scripts/generate_sam_models.py``. See :mod:`smarter.models.sam`.
+See `ImageSearchPlugin <https://docs.smarter.sh/smarter-resources/llmtool/plugin/image-search.html>`__ in the Smarter documentation.
 """
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 from enum import Enum
-from typing import Any, Optional, Union
-from uuid import UUID
+from typing import Annotated
 
-from pydantic import Field, PositiveInt, confloat, conint, constr
+from pydantic import ConfigDict, Field, PositiveInt
 
 from smarter.models.sam.base import SAMModel
 
 
 class ImageSearchFilters(SAMModel):
     """
-    Smarter API - ImageSearchPlugin.spec.imageSearchData.filters.
+    The rules by which Smarter discards images from the search results.
 
     Smarter applies these to the Brave Image Search API's results.
     """
 
     allowedDomains: list[str] | None = Field(None, title="Alloweddomains")
-    """ImageSearchPlugin.spec.filters.allowedDomains[list]: if not empty, only images from web pages on these domains, and their subdomains."""
+    """If not empty, only images from web pages on these domains, and their subdomains."""
     blockedDomains: list[str] | None = Field(None, title="Blockeddomains")
-    """ImageSearchPlugin.spec.filters.blockedDomains[list]: never images on these domains, nor from web pages on them, including their subdomains."""
+    """Never images on these domains, nor from web pages on them, including their subdomains."""
     fileType: str | None = Field(None, title="Filetype")
     """
-    ImageSearchPlugin.spec.filters.fileType[str]: only images of these file types, separated by '|', e.g. jpg|png.
+    Only images of these file types, separated by '|', e.g. jpg|png.
 
     Any of: ['jpg', 'png', 'gif', 'svg', 'webp', 'avif', 'bmp', 'ico']
     """
-    minHeight: conint(ge=1, le=10000) | None = Field(None, title="Minheight")
+    minHeight: Annotated[int, Field(ge=1, le=10000)] | None = Field(None, title="Minheight")
     """
-    ImageSearchPlugin.spec.filters.minHeight[int]: only images at least this many pixels high.
+    Only images at least this many pixels high.
 
     Images whose height Brave does not report are skipped.
     """
-    minWidth: conint(ge=1, le=10000) | None = Field(None, title="Minwidth")
-    """ImageSearchPlugin.spec.filters.minWidth[int]: only images at least this many pixels wide. Images whose width Brave does not report are skipped."""
+    minWidth: Annotated[int, Field(ge=1, le=10000)] | None = Field(None, title="Minwidth")
+    """Only images at least this many pixels wide. Images whose width Brave does not report are skipped."""
 
 
 class Safesearch(Enum):
     """
-    ImageSearchPlugin.spec.searchParams.safesearch[str]: adult content filtering.
+    Adult content filtering.
 
     One of: ['off', 'strict']
     """
@@ -56,255 +55,280 @@ class Safesearch(Enum):
 
 class ImageSearchParams(SAMModel):
     """
-    Smarter API - ImageSearchPlugin.spec.imageSearchData.searchParams.
+    The parameters of each request to the Brave Image Search API.
 
     These map 1:1 to the query parameters of the Brave Image Search API, except for ``q``, the
     query itself, which the LLM supplies. See ``imageSearchData.queryTerms``.
     """
 
-    count: conint(ge=1, le=20) | None = Field(10, title="Count")
-    """ImageSearchPlugin.spec.searchParams.count[int]: the maximum number of images per search, 1 to 20."""
+    count: Annotated[int, Field(ge=1, le=20)] | None = Field(10, title="Count")
+    """The largest number of images that one search returns, from 1 to 20."""
     country: str | None = Field(None, title="Country")
-    """ImageSearchPlugin.spec.searchParams.country[str]: a two letter country code, e.g. us, or all for worldwide results."""
-    safesearch: Safesearch | None = Field("strict", title="Safesearch")
+    """The two-letter code of the country whose results are preferred, e.g. us, or all for worldwide results."""
+    safesearch: Safesearch | None = Field(Safesearch.strict, title="Safesearch")
     """
-    ImageSearchPlugin.spec.searchParams.safesearch[str]: adult content filtering.
+    Adult content filtering.
 
     One of: ['off', 'strict']
     """
     searchLang: str | None = Field(None, title="Searchlang")
-    """ImageSearchPlugin.spec.searchParams.searchLang[str]: prefer images from content in this language, e.g. en or pt-br."""
+    """Prefer images from content in this language, e.g. en or pt-br."""
     spellcheck: bool | None = Field(True, title="Spellcheck")
-    """ImageSearchPlugin.spec.searchParams.spellcheck[bool]: whether Brave may correct the spelling of the query."""
+    """Whether Brave may correct the spelling of the query."""
 
 
 class SAMDependency(SAMModel):
-    """A resource that depends on the resource that a manifest describes."""
+    """
+    A reference to a dependent resource, in the ``status.dependencies`` of a manifest.
+
+    A resource can't be deleted while other resources refer to it. ``status.dependencies`` lists them. For example, if
+    the LLMClient ``support_bot`` lists the Guardrail ``pii_redactor`` in its ``spec.guardrails``, then ``describe``
+    returns the Guardrail with the dependency ``{"kind": "LLMClient", "name": "support_bot"}``. To delete the Guardrail,
+    first remove it from the LLMClient's manifest, or delete the LLMClient.
+
+    The list contains only the resources that the caller may read. A deletion can therefore fail although the list is
+    empty, because a resource in another account refers to this one.
+
+    **Fields**
+
+    - ``kind``: the dependent resource's SAM kind.
+    - ``name``: the dependent resource's name.
+    """
 
     kind: str = Field(..., title="Kind")
     """
-    Kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient.
+    The dependent resource's SAM kind, e.g. LLMClient.
 
     Read only.
     """
     name: str = Field(..., title="Name")
     """
-    Name[String]: The name of the resource that depends on this resource.
+    The dependent resource's name, e.g. support_bot.
 
     Read only.
     """
+
+
+class Sharing(Enum):
+    """
+    Who may see the resource: private or shared.
+
+    A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.
+    """
+
+    private = "private"
+    shared = "shared"
 
 
 class SAMPluginCommonMetadata(SAMModel):
-    """Smarter API Plugin Manifest - common Metadata class."""
-
-    annotations: None | (
-        list[dict[str, str | int | float | bool | date | datetime | UUID | bytes | list | dict[str, Any]]]
-    ) = Field(None, title="Annotations")
     """
-    The manifest annotations.
+    The ``metadata`` of a plugin.
 
-    Used for storing arbitrary metadata as
-                key-value pairs. Example: [{'smarter.sh/test-manifest/project-name': 'Scooby dooby do'}]. The
-                key should be a valid url-friendly string. The value accepts
-                multi-line string values (YAML block scalars) and various scalar types including
-                str, int, float, bool, datetime.date, datetime.datetime, decimal.Decimal, uuid.UUID, bytes, list, dict.
+    An LLMClient lists the plugin by ``name`` in its ``spec.plugins``.
+    """
+
+    annotations: dict[str, str] | None = Field(
+        None,
+        examples=[{"acme.com/crm-account-id": "A-10042", "smarter.sh/llmclient/use-case": "customer support"}],
+        title="Annotations",
+    )
+    """
+    Annotations, as in Kubernetes: a map of keys to string values that clients and integrations attach to a resource for their own purposes, e.g. to associate it with a resource in another system.
+
+    A key is an optional DNS-subdomain prefix that names its owner, then a slash and a name of one or more slash-separated segments, e.g. 'acme.com/crm-account-id'. The prefix 'smarter.sh' and its subdomains are reserved for the Smarter Project. Values are strings: unquoted YAML scalars such as true, 42 or dates are converted to strings, and structured data belongs in a JSON string. All annotations together are limited to 256 KiB. The list of one-key maps of older manifests, e.g. [{'acme.com/crm-account-id': 'A-10042'}], is also accepted.
     """
     description: str | None = Field(..., title="Description")
-    """
-    The description for this resource.
-
-    Be brief. Keep it under 255 characters.
-    """
+    """The purpose of the resource, in fewer than 255 characters."""
     name: str = Field(..., title="Name")
-    """The camelCase name of the manifest resource."""
+    """
+    The name of the resource, in snake case, e.g. support_bot.
+
+    At most 50 characters.
+    """
     pluginClass: str = Field(..., title="Pluginclass")
     """
     The class of the plugin.
 
-    one of: ['api', 'imagesearch', 'skill', 'sql', 'static', 'websearch']
+    One of: ['static', 'api', 'skill', 'sql', 'websearch', 'imagesearch', 'filelibrary'].
     """
     tags: list[str] | None = Field(None, title="Tags")
     """
-    The tags of the manifest.
+    Labels for categorizing and finding resources.
 
-    Used for generic resource categorization and search. Example: ['tag1', 'tag2']
+    Example: ['support', 'english'].
     """
     version: str | None = Field(..., title="Version")
-    """
-    The semantic version of the manifest.
-
-    Example: 0.1.0
-    """
+    """The author's own version of the manifest, as a semantic version, e.g. 0.1.0."""
 
 
 class SAMPluginCommonSpecPrompt(SAMModel):
-    """Smarter API Plugin Manifest - Spec - Prompt class."""
+    """The LLM, and the settings, with which a prompt that uses the plugin is answered."""
 
     maxTokens: PositiveInt | None = Field(2048, title="Maxtokens")
     """
-    Plugin.spec.prompt.maxTokens[int].
+    The largest number of tokens in the LLM's answer.
 
-    Optional. The maxTokens of the Plugin. Defaults to 2048. The maximum number of tokens the LLM should generate in the prompt response.
+    Defaults to 2048.
     """
     model: str | None = Field("gpt-6-luna", title="Model")
     """
-    Plugin.spec.prompt.model[str] Optional.
+    The model that answers the prompt.
 
-    The model of the Plugin. Defaults to gpt-6-luna. Must be one of: ['chat-latest', 'gpt-4.1', 'gpt-4.1-2025-04-14', 'gpt-4.1-mini', 'gpt-4.1-mini-2025-04-14', 'gpt-4o', 'gpt-4o-2024-08-06', 'gpt-4o-2024-11-20', 'gpt-4o-mini', 'gpt-4o-mini-2024-07-18', 'gpt-5-search-api', 'gpt-5-search-api-2025-10-14', 'gpt-5.2', 'gpt-5.2-2025-12-11', 'gpt-5.4', 'gpt-5.4-2026-03-05', 'gpt-5.4-mini', 'gpt-5.4-mini-2026-03-17', 'gpt-5.5', 'gpt-5.5-2026-04-23', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-astra', 'gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-sol']
+    Defaults to gpt-6-luna. One of: ['chat-latest', 'gpt-4.1', 'gpt-4.1-2025-04-14', 'gpt-4.1-mini', 'gpt-4.1-mini-2025-04-14', 'gpt-4o', 'gpt-4o-2024-08-06', 'gpt-4o-2024-11-20', 'gpt-4o-mini', 'gpt-4o-mini-2024-07-18', 'gpt-5-search-api', 'gpt-5-search-api-2025-10-14', 'gpt-5.2', 'gpt-5.2-2025-12-11', 'gpt-5.4', 'gpt-5.4-2026-03-05', 'gpt-5.4-mini', 'gpt-5.4-mini-2026-03-17', 'gpt-5.5', 'gpt-5.5-2026-04-23', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-astra', 'gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-sol'].
     """
     provider: str | None = Field("openai", title="Provider")
     """
-    Plugin.spec.prompt.provider[str].
+    The name of the Provider whose LLM answers the prompt, e.g. openai.
 
-    Optional. The provider of the LLM. Defaults to openai. The provider is the vendor name for the LLM service that will be used to generate the prompt response.
+    Defaults to openai.
     """
-    systemRole: constr(max_length=32768) = Field(..., title="Systemrole")
+    systemRole: Annotated[str, Field(max_length=32768)] = Field(..., title="Systemrole")
     """
-    Plugin.spec.prompt.systemRole[str].
+    The instructions that tell the LLM how to use the data that the plugin returns.
 
-    Required. The system role that the Plugin will use for the LLM text completion prompt. Be verbose and specific. Ensure that systemRole accurately conveys to the LLM how you want it to use the Plugin data that is returned. The maximum length is 32768 characters.
+    Specific instructions give better answers. At most 32768 characters.
     """
-    temperature: confloat(ge=0.0, le=1.0) | None = Field(1.0, title="Temperature")
-    """
-    Plugin.spec.prompt.temperature[float] Optional.
-
-    The temperature of the Plugin. Defaults to 1.0. Should be between 0 and 1.0. The higher the temperature, the more creative the response. The lower the temperature, the more predictable the response.
-    """
+    temperature: Annotated[float, Field(ge=0.0, le=1.0)] | None = Field(1.0, title="Temperature")
+    """How much the LLM's answers vary, from 0, the most predictable, to 1, the most creative. Defaults to 1.0."""
 
 
 class SAMPluginCommonSpecSelector(SAMModel):
-    """Smarter API Plugin Manifest - Spec - Selector class."""
+    """When a plugin's tool is offered to the LLM: always, or only for prompts that contain a search term."""
 
     directive: str = Field(..., title="Directive")
     """
-    Plugin.spec.selector.directive[str]: Required.
+    When the plugin's tool is offered to the LLM.
 
-    the kind of selector directive to use for the Plugin. Must be one of: ['search_terms', 'always', 'llm']
+    One of: ['search_terms', 'always'].
     """
     searchTerms: list[str] | None = Field(None, title="Searchterms")
     """
-    Plugin.spec.selector.searchTerms[list].
+    The words that offer the tool to the LLM when one of them is in the prompt.
 
-    Optional. The keyword search terms to use when the Plugin directive is 'search_terms'. Keywords are most effective when constrained to 1 or 2 words each and lists are limited to a few dozen items.
+    Only with the directive search_terms. Terms of one or two words work best, in a list of a few dozen at most.
     """
 
 
 class SAMPluginCommonStatus(SAMModel):
-    """Smarter API Plugin Manifest - Status class."""
+    """The owner of a plugin, as ``smarter describe`` reports it."""
 
     accountNumber: str = Field(..., title="Accountnumber")
     """
-    Plugin.status.account_number: The account owner of this Plugin.
+    The account number of the Plugin's owner.
 
     Read only.
     """
     created: datetime = Field(..., title="Created")
     """
-    The date in which this resource was created.
+    When the resource was created.
 
     Read only.
     """
     dependencies: list[SAMDependency] | None = Field(None, title="Dependencies")
     """
-    Dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted.
+    The resources that refer to this one.
 
-    Lists only the resources that you can read. Read only.
+    It can't be deleted until each of them is deleted, or no longer refers to it. Lists only the resources that you can read. Read only.
     """
     modified: datetime = Field(..., title="Modified")
     """
-    The date in which this resource was most recently changed.
+    When the resource was last changed.
 
     Read only.
     """
     recordLocator: str = Field(..., title="Recordlocator")
     """
-    RecordLocator[String]: An optional identifier used to locate the resource record associated with this manifest.
+    The resource's unique identifier in Smarter's reports and logs.
 
     Read only.
     """
     username: str = Field(..., title="Username")
     """
-    Plugin.status.account_number: The Smarter user who created this Plugin.
+    The username of the Plugin's owner.
 
     Read only.
     """
 
 
 class ImageSearchData(SAMModel):
-    """Smarter API - ImageSearchPlugin.spec.imageSearchData."""
+    """The API key, parameters, filters and cache lifetime of an ImageSearchPlugin's searches."""
 
     apiKey: str | None = Field("brave_search_api_key", title="Apikey")
     """
-    ImageSearchPlugin.spec.apiKey[str]: the name of the Smarter Secret that contains a Brave Search API key.
+    The name of the Smarter Secret that contains a Brave Search API key.
 
     The api key itself is never included in the manifest.
     """
-    cacheTtl: conint(ge=0, le=604800) | None = Field(604800, title="Cachettl")
+    cacheTtl: Annotated[int, Field(ge=0, le=604800)] | None = Field(604800, title="Cachettl")
     """
-    ImageSearchPlugin.spec.cacheTtl[int]: seconds to cache search results.
+    The number of seconds for which search results are cached.
 
-    0 disables caching.
+    0 disables the cache.
     """
     filters: ImageSearchFilters | None = None
-    """ImageSearchPlugin.spec.filters[obj]: the filters that Smarter applies to the search results."""
+    """The rules by which Smarter discards images from the search results."""
     llmSearchParams: bool | None = Field(False, title="Llmsearchparams")
     """
-    ImageSearchPlugin.spec.llmSearchParams[bool]: whether the LLM may set every Brave Image Search API parameter in each tool call: count (up to 20), country, search_lang, safesearch and spellcheck.
+    Whether the LLM may set every Brave Image Search API parameter in each tool call: count (up to 20), country, search_lang, safesearch and spellcheck.
 
     searchParams are then the defaults. If false, the LLM may only lower the count.
     """
-    queryTerms: constr(max_length=400) | None = Field(None, title="Queryterms")
+    queryTerms: Annotated[str, Field(max_length=400)] | None = Field(None, title="Queryterms")
     """
-    ImageSearchPlugin.spec.queryTerms[str]: optional search terms appended to every query that the LLM sends, e.g. 'black and white photograph'.
+    Optional search terms appended to every query that the LLM sends, e.g. 'black and white photograph'.
 
     The LLM always supplies the query itself, e.g. 'formula 1 race cars', so that Brave searches for 'formula 1 race cars black and white photograph'.
     """
     searchParams: ImageSearchParams | None = None
-    """ImageSearchPlugin.spec.searchParams[obj]: the Brave Image Search API query parameters."""
-    timeout: conint(ge=1, le=60) | None = Field(10, title="Timeout")
-    """ImageSearchPlugin.spec.timeout[int]: seconds to wait for each web request, 1 to 60."""
+    """The parameters of each request to the Brave Image Search API."""
+    timeout: Annotated[int, Field(ge=1, le=60)] | None = Field(10, title="Timeout")
+    """The number of seconds to wait for each web request, from 1 to 60."""
     validateUrls: bool | None = Field(True, title="Validateurls")
     """
-    ImageSearchPlugin.spec.validateUrls[bool]: only return image urls that respond to a request with HTTP 200, and not with a web page.
+    Only return image urls that respond to a request with HTTP 200, and not with a web page.
 
     Urls are always https.
     """
 
 
 class SAMImageSearchPluginSpec(SAMModel):
-    """Smarter API Manifest - ImageSearchPlugin.spec."""
+    """The ``spec`` of an ImageSearchPlugin manifest: the plugin fields, and the settings of the image search."""
 
     imageSearchData: ImageSearchData | None = None
-    """ImageSearchPlugin.spec.imageSearchData[obj]: the image search configuration of the ImageSearchPlugin."""
+    """The API key, parameters, filters and cache lifetime of the image search."""
     prompt: SAMPluginCommonSpecPrompt
-    """Plugin.spec.prompt[obj]: the LLM prompt engineering to apply to the Plugin."""
     selector: SAMPluginCommonSpecSelector
-    """Plugin.spec.selector[obj]: the selector logic to use for the Plugin."""
+    """When the plugin's tool is offered to the LLM."""
+    sharing: Sharing | None = Field(None, title="Sharing")
+    """
+    Who may see the resource: private or shared.
+
+    A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.
+    """
 
 
 class SAMImageSearchPlugin(SAMModel):
-    """Smarter API Manifest - ImageSearchPlugin Model."""
+    """The manifest of an ImageSearchPlugin: a tool that searches the web for images."""
 
+    model_config = ConfigDict(
+        json_schema_extra={
+            "externalDocs": {
+                "description": "The documentation of ImageSearchPlugin.",
+                "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/image-search.html",
+            }
+        },
+    )
     apiVersion: str = Field(..., title="Apiversion")
-    """
-    ApiVersion[String]: Required.
-
-    The API version of the AbstractSAMBase.
-    """
+    """The version of the manifest's format: smarter.sh/v1."""
     kind: str = Field(..., title="Kind")
-    """
-    Kind[String]: Required.
-
-    The kind of resource described by the manifest.
-    """
+    """The kind of resource that the manifest declares."""
     metadata: SAMPluginCommonMetadata
-    """Plugin.metadata[obj]: Required, the Plugin metadata."""
+    """The name, description, version, tags and annotations of the Plugin."""
     spec: SAMImageSearchPluginSpec
-    """ImageSearchPlugin.spec[obj]: Required, the ImageSearchPlugin specification."""
+    """The settings of the ImageSearchPlugin."""
     status: SAMPluginCommonStatus | None = None
     """
-    Plugin.status[obj]: Optional, Read-only.
+    What Smarter reports about the Plugin.
 
-    Stateful status information about the Plugin.
+    Read only: it is ignored when a manifest is applied.
     """

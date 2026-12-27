@@ -15,7 +15,7 @@ The Smarter client.
 from collections.abc import Mapping
 from functools import cached_property
 from types import TracebackType
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 
@@ -31,6 +31,7 @@ from smarter.models.manifest import KindInfo
 from smarter.models.platform import PlatformStatus, PlatformVersion, WhoAmI
 from smarter.resources import (
     Accounts,
+    Extensions,
     Guardrails,
     Journal,
     LLMClients,
@@ -50,7 +51,7 @@ from smarter.resources import (
 
 class Smarter:
     """
-    A client of a Smarter platform's api.
+    A client of a Smarter installation's api.
 
     Every argument is optional. See :mod:`smarter.core.conf` for where each is looked up.
 
@@ -72,7 +73,9 @@ class Smarter:
     - :attr:`llm_clients`: LLMClients, and prompting and chatting with them
     - :attr:`guardrails`, :attr:`mcp_clients`, :attr:`vectorstores`, :attr:`llm_hosts`,
       :attr:`secrets`, :attr:`plugins`, :attr:`orchestrators`, :attr:`vectorsearches`
-    - :attr:`accounts` (and ``accounts.users`` and ``accounts.contacts``)
+    - :attr:`extensions`: the platform's extensions, from the registry or uploaded
+    - :attr:`accounts` (and ``accounts.users``, ``accounts.contacts``, ``accounts.usage()`` and
+      ``accounts.data_exports``)
     - :attr:`history`, :attr:`journal`, :attr:`providers`, :attr:`proxies`
     - :meth:`whoami`, :meth:`version`, :meth:`status` and :meth:`kinds`
 
@@ -82,13 +85,13 @@ class Smarter:
     def __init__(
         self,
         *,
-        api_key: Optional[str] = None,
-        base_url: Optional[str] = None,
-        environment: Optional[SmarterEnvironment] = None,
-        timeout: Optional[float] = None,
-        max_retries: Optional[int] = None,
-        default_headers: Optional[Mapping[str, str]] = None,
-        http_client: Optional[httpx.Client] = None,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        environment: SmarterEnvironment | None = None,
+        timeout: float | None = None,
+        max_retries: int | None = None,
+        default_headers: Mapping[str, str] | None = None,
+        http_client: httpx.Client | None = None,
     ) -> None:
         settings = SmarterSettings()
         setup_logging(settings.log)
@@ -164,8 +167,13 @@ class Smarter:
         return Vectorsearches(self)
 
     @cached_property
+    def extensions(self) -> Extensions:
+        """The platform's extensions."""
+        return Extensions(self)
+
+    @cached_property
     def accounts(self) -> Accounts:
-        """Accounts, and their users and contacts."""
+        """Accounts, their users and contacts, and the user's token usage and data exports."""
         return Accounts(self)
 
     @cached_property
@@ -243,9 +251,9 @@ class Smarter:
 
     def __exit__(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc: Optional[BaseException],
-        traceback: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
     ) -> None:
         self.close()
 

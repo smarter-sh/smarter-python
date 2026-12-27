@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Literal, Optional, Union
+from typing import Literal
 
 from smarter.core.typing import SmarterIdType, SmarterJsonObjectType, SmarterJsonType
 from smarter.models.vectorstore import (
@@ -35,7 +35,7 @@ class Vectorstores(SmarterKindResource[Vectorstore]):
     """
     Vectorstores: ``/api/v1/vectorstores/``, and the manifest api's ``Vectorstore`` kind.
 
-    The platform serves these endpoints only when ``SMARTER_ENABLE_VECTORSTORE`` is true.
+    The platform serves these endpoints only when ``SMARTER_APP_VECTORSTORE_ENABLE`` is true.
     """
 
     kind = "Vectorstore"
@@ -157,8 +157,8 @@ class Vectorstores(SmarterKindResource[Vectorstore]):
                 handle.close()
 
     def delete_document(
-        self, id: SmarterIdType, document_id: int
-    ) -> VectorstoreDocumentDeleted:  # pylint: disable=redefined-builtin
+        self, id: SmarterIdType, document_id: int  # pylint: disable=redefined-builtin
+    ) -> VectorstoreDocumentDeleted:
         """
         Remove a document and its chunks.
 

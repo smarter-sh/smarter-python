@@ -13,11 +13,10 @@
       "qdrant",
       "self-hosted"
     ],
-    "annotations": [
-      {
-        "smarter.sh/vectorstore/builtin": "true"
-      }
-    ],
+    "annotations": {
+      "smarter.sh/vectorstore/builtin": "true"
+    },
+    "sharing": "private",
     "userProfile": {
       "user": {
         "username": "admin",
@@ -99,11 +98,10 @@
       "qdrant",
       "self-hosted"
     ],
-    "annotations": [
-      {
-        "smarter.sh/vectorstore/builtin": "true"
-      }
-    ],
+    "annotations": {
+      "smarter.sh/vectorstore/builtin": "true"
+    },
+    "sharing": "private",
     "userProfile": {
       "user": {
         "username": "admin",

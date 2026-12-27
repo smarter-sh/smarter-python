@@ -1,5 +1,5 @@
 """
-The Smarter Python SDK: the official Python client of the Smarter platform's api.
+The Smarter Python SDK: the official Python client of the Smarter Project's api.
 
 .. code-block:: python
 
@@ -24,6 +24,7 @@ from .core.exceptions import (
     ConflictError,
     InternalServerError,
     NotFoundError,
+    PaymentRequiredError,
     PermissionDeniedError,
     RateLimitError,
     ResourceNotFoundError,
@@ -32,6 +33,7 @@ from .core.exceptions import (
     SmarterValueError,
     UnprocessableEntityError,
 )
+from .models.kinds import SAMKinds
 from .models.manifest import Manifest
 from .resources.llmclients import ChatSession, PromptStream, SmarterPromptError
 
@@ -48,9 +50,11 @@ __all__ = [
     "InternalServerError",
     "Manifest",
     "NotFoundError",
+    "PaymentRequiredError",
     "PermissionDeniedError",
     "PromptStream",
     "RateLimitError",
+    "SAMKinds",
     "ResourceNotFoundError",
     "Smarter",
     "SmarterConfigurationError",

@@ -1,13 +1,13 @@
 ---
 name: smarter-api-testing
-description: Use when you need to exercise the Smarter platform's REST api by hand from the smarter-python SDK's side, e.g. to learn an endpoint's real request and response before the SDK covers it, to build a sanitized test fixture, or to reproduce an SDK bug against the local platform. Explains the throwaway api key, the endpoints, curl versus the SDK itself, and how to clean up.
+description: Use when you need to exercise the Smarter Project's REST api by hand from the smarter-python SDK's side, e.g. to learn an endpoint's real request and response before the SDK covers it, to build a sanitized test fixture, or to reproduce an SDK bug against the local platform. Explains the throwaway api key, the endpoints, curl versus the SDK itself, and how to clean up.
 ---
 
 # Probing the Smarter API
 
 The SDK's models must match what the platform really returns. Before you add or
 change one, look at a real response from the local platform, the one in
-`../smarter` (its dev server is `http://localhost:9357`, in the `smarter-app`
+`../smarter` (its dev server is `http://localhost:9357`, in the `smarter-api`
 container). Start it with `make run` in `../smarter` if `curl -s -o /dev/null -w
 '%{http_code}' localhost:9357/` doesn't answer 302. See the platform's own
 `smarter-docker-environment` skill.
@@ -15,7 +15,7 @@ container). Start it with `make run` in `../smarter` if `curl -s -o /dev/null -w
 ## 1. Create a throwaway key
 
 ```console
-docker exec smarter-app bash -c 'cd /home/smarter_user/smarter && python manage.py shell -c "
+docker exec smarter-api bash -c 'cd /home/smarter_user/smarter && python manage.py shell -c "
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.apps.account.utils import smarter_cached_objects as s
 from smarter.apps.account.models import UserProfile
@@ -74,7 +74,7 @@ save it in `tests/data/`. Grep the result before you finish.
 ## 4. Clean up
 
 ```console
-docker exec smarter-app bash -c 'cd /home/smarter_user/smarter && python manage.py shell -c "
+docker exec smarter-api bash -c 'cd /home/smarter_user/smarter && python manage.py shell -c "
 from smarter.lib.drf.models import SmarterAuthToken
 print(SmarterAuthToken.objects.filter(name=\"sdk_probe\", description=\"DELETE ME\").delete())
 "' 2>/dev/null

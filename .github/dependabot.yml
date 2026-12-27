@@ -1,19 +1,16 @@
-# Monthly pull requests, against alpha, for the pinned Python requirements and the workflows' actions.
+# Pull requests against alpha: semiannually for the pinned Python requirements,
+# monthly for the workflows' actions.
 version: 2
 updates:
   - package-ecosystem: "pip"
     directory: "/requirements/"
     schedule:
-      interval: "monthly"
+      interval: "semiannually"
     target-branch: "alpha"
     labels:
       - "dependencies"
       - "python"
       - "automated pr"
-    assignees:
-      - "lpm0073"
-    reviewers:
-      - "lpm0073"
   - package-ecosystem: "github-actions"
     directory: "/"
     labels:
@@ -22,7 +19,3 @@ updates:
     schedule:
       interval: "monthly"
     target-branch: "alpha"
-    assignees:
-      - "lpm0073"
-    reviewers:
-      - "lpm0073"

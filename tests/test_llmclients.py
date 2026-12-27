@@ -122,6 +122,25 @@ class TestLLMClients(SmarterTestBase):
         self.assertIsNone(config.history.prompt_tool_call_history)
         self.assertTrue(config.meta_data.is_authentication_required)
 
+    def test_prompt_in_the_workbench(self):
+        """A prompt in the web console's workbench returns the conversation as the body sent to the LLM provider."""
+        self.route("POST", "llm-clients/5/prompt/", fixture="prompt_workbench")
+        body = self.client.llm_clients.prompt(5, "What is (3 + 5) * 2?", session_key="k").data.smarter_provider_request
+        self.assertIsNotNone(body)
+        assert body is not None
+        self.assertEqual((body.model, body.temperature, body.max_completion_tokens), ("gpt-4o-mini", 1.0, 4096))
+        self.assertEqual(
+            [message.role for message in body.messages],
+            ["system", "assistant", "user", "assistant", "tool", "assistant"],
+        )
+        self.assertEqual(body.tools[0]["function"]["name"], "calculator")
+
+    def test_prompt_elsewhere_has_no_provider_request(self):
+        """A prompt outside the workbench, e.g. the SDK's own, has no provider request."""
+        self.route("POST", "llm-clients/5/prompt/", json_body=self.prompt_response)
+        result = self.client.llm_clients.prompt(5, "Hello", session_key="k").data
+        self.assertIsNone(result.smarter_provider_request)
+
     def test_prompt(self):
         """Prompt() sends the user's message, and returns the LLM's reply."""
         self.route("POST", "llm-clients/5/prompt/", json_body=self.prompt_response)
@@ -229,7 +248,8 @@ class TestChatSession(SmarterTestBase):
         response = chat.send("What is 17 times 23?")
         body = self.request_json()
         self.assertEqual(body["session_key"], chat.session_key)  # type: ignore[index]
-        self.assertEqual(body["messages"][-1], {"role": "user", "content": "What is 17 times 23?"})  # type: ignore[index]
+        expected = {"role": "user", "content": "What is 17 times 23?"}
+        self.assertEqual(body["messages"][-1], expected)  # type: ignore[index]
         self.assertEqual(len(chat.messages), before + 1 + len(response.data.messages))
         chat.send({"role": "user", "content": "again"})
         self.assertEqual(self.request_json()["messages"][-1]["content"], "again")  # type: ignore[index]

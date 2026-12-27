@@ -3,7 +3,7 @@
   "kind": "Account",
   "metadata": {
     "accountNumber": "123456789",
-    "annotations": [],
+    "annotations": {},
     "description": "An example Smarter API manifest for an Account",
     "name": "example_account",
     "tags": [
@@ -19,11 +19,15 @@
       "companyName": "Example Company Inc.",
       "country": "US",
       "currency": "USD",
+      "hasStudents": false,
       "language": "en-US",
+      "parent": null,
       "phoneNumber": "555-123-4567",
       "postalCode": "12345",
+      "shareScope": null,
       "state": "EX",
-      "timezone": "America/New_York"
+      "timezone": "America/New_York",
+      "useSharedResources": true
     }
   }
 }

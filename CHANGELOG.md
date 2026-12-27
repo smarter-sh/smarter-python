@@ -1,3 +1,137 @@
+## [1.1.2](https://github.com/smarter-sh/smarter-python/compare/v1.1.1...v1.1.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **contracts:** release the sync with smarter 3e782e22d ([#105](https://github.com/smarter-sh/smarter-python/issues/105)) ([90ae50b](https://github.com/smarter-sh/smarter-python/commit/90ae50bcab5ec9368e89306560470fafcc62c9f5)), closes [#87](https://github.com/smarter-sh/smarter-python/issues/87)
+
+## [1.1.2-alpha.1](https://github.com/smarter-sh/smarter-python/compare/v1.1.1...v1.1.2-alpha.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **contracts:** sync with smarter v1.0.21 ([#93](https://github.com/smarter-sh/smarter-python/issues/93)) ([95b7ee9](https://github.com/smarter-sh/smarter-python/commit/95b7ee968a712625e50e45d21cd6ed3182699125))
+
+## [1.1.1](https://github.com/smarter-sh/smarter-python/compare/v1.1.0...v1.1.1) (2026-11-25)
+
+
+### Bug Fixes
+
+* **contracts:** add vectorsearches to fixtures, ignore documents op ([e5e6896](https://github.com/smarter-sh/smarter-python/commit/e5e6896b9b675e11aea6f252d7751f24555cdd22))
+* **contracts:** sync with smarter v0.48.0 ([607e258](https://github.com/smarter-sh/smarter-python/commit/607e258ba9bf96785d53e56e4c3931375469e0a9))
+
+## [1.1.1-alpha.1](https://github.com/smarter-sh/smarter-python/compare/v1.1.0...v1.1.1-alpha.1) (2026-11-25)
+
+
+### Bug Fixes
+
+* **contracts:** add vectorsearches to fixtures, ignore documents op ([e5e6896](https://github.com/smarter-sh/smarter-python/commit/e5e6896b9b675e11aea6f252d7751f24555cdd22))
+* **contracts:** sync with smarter v0.48.0 ([607e258](https://github.com/smarter-sh/smarter-python/commit/607e258ba9bf96785d53e56e4c3931375469e0a9))
+
+# [1.1.0](https://github.com/smarter-sh/smarter-python/compare/v1.0.2...v1.1.0) (2026-11-17)
+
+
+### Bug Fixes
+
+* **contracts:** sync with smarter v0.46.5 ([4fbae79](https://github.com/smarter-sh/smarter-python/commit/4fbae79230b2cf4f337eb5ec4bbb42b92c3fe889))
+* **sam:** require staticData in a static plugin manifest ([d14886f](https://github.com/smarter-sh/smarter-python/commit/d14886f6b05ac082f0f8f3745dfe3d7c83844ef5))
+
+
+### Features
+
+* **orchestrators:** start, list and poll the runs of an orchestrator ([7e51422](https://github.com/smarter-sh/smarter-python/commit/7e514221a520f526a02c8d3e681f0155341fa468))
+* **resources:** add extensions, usage, data exports, vectorsearch run ([11b188c](https://github.com/smarter-sh/smarter-python/commit/11b188c607a7e69dfaa2582b62e7cd3cc648493d))
+
+# [1.1.0-alpha.3](https://github.com/smarter-sh/smarter-python/compare/v1.1.0-alpha.2...v1.1.0-alpha.3) (2026-11-17)
+
+
+### Bug Fixes
+
+* **contracts:** sync with smarter v0.46.5 ([4fbae79](https://github.com/smarter-sh/smarter-python/commit/4fbae79230b2cf4f337eb5ec4bbb42b92c3fe889))
+
+
+### Features
+
+* **orchestrators:** start, list and poll the runs of an orchestrator ([7e51422](https://github.com/smarter-sh/smarter-python/commit/7e514221a520f526a02c8d3e681f0155341fa468))
+
+## [1.0.2](https://github.com/smarter-sh/smarter-python/compare/v1.0.1...v1.0.2) (2026-11-10)
+
+
+### Bug Fixes
+
+* **contracts:** sync with smarter v0.44.6 ([5f481a4](https://github.com/smarter-sh/smarter-python/commit/5f481a459494475fc059663782de8dad1be6f4b6))
+
+## [1.0.2-alpha.1](https://github.com/smarter-sh/smarter-python/compare/v1.0.1...v1.0.2-alpha.1) (2026-11-10)
+
+
+### Bug Fixes
+
+* **contracts:** sync with smarter v0.44.6 ([5f481a4](https://github.com/smarter-sh/smarter-python/commit/5f481a459494475fc059663782de8dad1be6f4b6))
+
+## [1.0.1](https://github.com/smarter-sh/smarter-python/compare/v1.0.0...v1.0.1) (2026-11-01)
+
+
+### Bug Fixes
+
+* **contracts:** sync with smarter v0.40.4 ([76806fd](https://github.com/smarter-sh/smarter-python/commit/76806fd8e73bc8e5f26df4db96613d5c217d2b4a))
+
+## [1.0.1-alpha.1](https://github.com/smarter-sh/smarter-python/compare/v1.0.0...v1.0.1-alpha.1) (2026-11-01)
+
+
+### Bug Fixes
+
+* **contracts:** sync with smarter v0.40.4 ([76806fd](https://github.com/smarter-sh/smarter-python/commit/76806fd8e73bc8e5f26df4db96613d5c217d2b4a))
+
+# [1.0.0](https://github.com/smarter-sh/smarter-python/compare/v0.6.0...v1.0.0) (2026-10-30)
+
+
+### Features
+
+* **models:** sync with smarter v0.38.0, annotations become a map ([3159e9c](https://github.com/smarter-sh/smarter-python/commit/3159e9c59cd8f2cd83730529ba9f861fe5f85c12))
+
+
+### BREAKING CHANGES
+
+* **models:** annotations are a dict[str, str] on SmarterResource, ManifestMetadata, PromptChatApiPluginMeta and every generated SAM model, instead of a list of one-key dicts. Read them as a mapping, e.g. resource.annotations["acme.com/crm-id"]. The legacy list is still accepted as input and converted.
+
+Synced with smarter 9f2c3cda24b6602de9674e8cc20607180f5e7d3f
+
+Co-authored-by: Claude <noreply@anthropic.com>
+
+# [0.6.0](https://github.com/smarter-sh/smarter-python/compare/v0.5.4...v0.6.0) (2026-10-26)
+
+
+### Bug Fixes
+
+* **models:** accept manifests with unquoted yaml dates ([5935456](https://github.com/smarter-sh/smarter-python/commit/593545628cd674f857b8723c1cb5a21d9fa0e665))
+
+
+### Features
+
+* re-export SAMKinds from smarter-types ([389ca4a](https://github.com/smarter-sh/smarter-python/commit/389ca4a5cb00374fa22bb20c1e1ce3a05419608b))
+
+## [0.5.4](https://github.com/smarter-sh/smarter-python/compare/v0.5.3...v0.5.4) (2026-10-25)
+
+
+### Bug Fixes
+
+* **release:** publish the release's own build, not ci's ([03b2911](https://github.com/smarter-sh/smarter-python/commit/03b2911bb3e303616a000e3337094fbb27324f31))
+
+## [0.5.4-alpha.1](https://github.com/smarter-sh/smarter-python/compare/v0.5.3...v0.5.4-alpha.1) (2026-10-25)
+
+
+### Bug Fixes
+
+* **release:** publish the release's own build, not ci's ([03b2911](https://github.com/smarter-sh/smarter-python/commit/03b2911bb3e303616a000e3337094fbb27324f31))
+
+## [0.5.3](https://github.com/smarter-sh/smarter-python/compare/v0.5.2...v0.5.3) (2026-10-25)
+
+
+### Bug Fixes
+
+* **release:** release, publish and document the sdk like cache-results ([1696896](https://github.com/smarter-sh/smarter-python/commit/1696896b0bdda90da855db5bdc40a63e849767e7))
+* **release:** start the release workflow on every push ([e4c9d36](https://github.com/smarter-sh/smarter-python/commit/e4c9d3614e3374a9cb8680cf33284a8744ce40be))
+
 ## [0.5.2](https://github.com/smarter-sh/smarter-python/compare/v0.5.1...v0.5.2) (2026-10-22)
 
 

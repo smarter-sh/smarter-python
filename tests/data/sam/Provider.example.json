@@ -2,14 +2,10 @@
   "apiVersion": "smarter.sh/v1",
   "kind": "Provider",
   "metadata": {
-    "annotations": [
-      {
-        "smarter.sh/provider": "example_provider"
-      },
-      {
-        "smarter.sh/created_by": "smarter_provider_broker"
-      }
-    ],
+    "annotations": {
+      "smarter.sh/created_by": "smarter_provider_broker",
+      "smarter.sh/provider": "example_provider"
+    },
     "description": "an example provider manifest for the Smarter API Provider",
     "name": "acme_llm_company",
     "tags": [
@@ -21,6 +17,7 @@
   },
   "spec": {
     "provider": {
+      "api": "openai-chat-completions",
       "api_key": "sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
       "base_url": "https://api.acme-llm.com",
       "connectivity_test_path": "/https://api.acme-llm.com/api/v1/ping/",
@@ -33,6 +30,7 @@
       "support_email": "support@acme-llm.com",
       "terms_of_service_url": "https://www.acme-llm.com/terms",
       "website_url": "https://www.acme-llm.com"
-    }
+    },
+    "sharing": null
   }
 }

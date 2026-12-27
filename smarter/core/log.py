@@ -6,20 +6,19 @@ as a library should, adds no handlers unless asked to. Set ``SMARTER_LOG=info`` 
 request's method, url, status and duration to stderr, or ``SMARTER_LOG=debug`` to log their bodies
 too. Or configure the ``smarter`` logger as you would any other.
 
-The Smarter platform controls its logging per module with waffle switches (ADR-011). The SDK's
+The Smarter Project controls its logging per module with waffle switches (ADR-011). The SDK's
 equivalent is the logger hierarchy: e.g. ``logging.getLogger("smarter.client").setLevel(...)``.
 
 Api keys are never logged: see :func:`mask_secret`.
 """
 
 import logging
-from typing import Optional
 
 ROOT_LOGGER_NAME = "smarter"
-_configured = False
+_configured = False  # pylint: disable=invalid-name  # set once, by configure_logging()
 
 
-def mask_secret(secret: Optional[str]) -> str:
+def mask_secret(secret: str | None) -> str:
     """
     A secret, masked for logging: its last four characters.
 
@@ -31,7 +30,7 @@ def mask_secret(secret: Optional[str]) -> str:
     return "****" + secret[-4:] if len(secret) > 8 else "****"
 
 
-def setup_logging(level: Optional[str]) -> None:
+def setup_logging(level: str | None) -> None:
     """
     Log the SDK's messages to stderr, at the given level, once per process.
 
