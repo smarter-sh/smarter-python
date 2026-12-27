@@ -416,7 +416,7 @@ jobs:
         run: |
           pip install -e ".[docs]"
           sphinx-build -W --keep-going -b html -d docs/build/doctrees docs/source docs/build/html
-      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ vars.DOCS_AWS_ROLE_ARN }}
           # the bucket's region (terraform/docs). CloudFront is global.
