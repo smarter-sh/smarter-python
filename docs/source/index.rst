@@ -170,6 +170,14 @@ Where to Start
    project/license
    adr
 
+.. toctree::
+   :maxdepth: 1
+   :caption: Related Documentation
+
+   Smarter Platform <https://docs.smarter.sh/>
+   smarter-types <https://docs.smarter-types.smarter.sh/>
+   cache-results <https://docs.cache-results.smarter.sh/>
+
 Indices
 -------
 
