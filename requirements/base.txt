@@ -54,7 +54,7 @@ pydantic-settings==2.16.1
     # via
     #   -c requirements/in/constraints.in
     #   -r requirements/in/base.in
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via pydantic-settings
 pyyaml==6.0.5
     # via
