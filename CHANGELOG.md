@@ -1,3 +1,13 @@
+## [1.1.3](https://github.com/smarter-sh/smarter-python/compare/v1.1.2...v1.1.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **contracts:** sync with smarter 3e782e22d and add seven SAM kinds ([36c138b](https://github.com/smarter-sh/smarter-python/commit/36c138b44afb6faa1ec941830bc87b95c198f395))
+* **contracts:** sync with smarter v1.0.21 ([#93](https://github.com/smarter-sh/smarter-python/issues/93)) ([95b7ee9](https://github.com/smarter-sh/smarter-python/commit/95b7ee968a712625e50e45d21cd6ed3182699125))
+* **contracts:** sync with smarter v1.15.1 ([00cb687](https://github.com/smarter-sh/smarter-python/commit/00cb6879c53b389e142bd912d1ef649ac588a980))
+* **llmclients:** read the provider request from a workbench prompt ([62c22e7](https://github.com/smarter-sh/smarter-python/commit/62c22e78822fccc09acde5dbfed819d22e68188d))
+
 ## [1.1.2](https://github.com/smarter-sh/smarter-python/compare/v1.1.1...v1.1.2) (2026-12-27)
 
 

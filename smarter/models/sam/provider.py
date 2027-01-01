@@ -122,7 +122,11 @@ class SAMProviderSpecProvider(SAMModel):
     base_url: str | None = Field(None, title="Base Url")
     """The base URL of the vendor's API, e.g. https://api.openai.com/v1/."""
     connectivity_test_path: str | None = Field("", title="Connectivity Test Path")
-    """The path, below base_url, that Smarter requests to test the connection."""
+    """
+    The path, below base_url, that Smarter requests to test the connection and the API key, e.g. /models.
+
+    It must answer a GET request with status 200.
+    """
     contact_email: EmailStr | None = Field(None, title="Contact Email")
     """The email address for general questions to the vendor."""
     description: str | None = Field(None, title="Description")
