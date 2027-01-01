@@ -204,7 +204,7 @@ pyproject-hooks==1.3.3
     #   pip-tools
 python-discovery==1.9.8
     # via virtualenv
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via pydantic-settings
 pytokens==0.4.1
     # via black
