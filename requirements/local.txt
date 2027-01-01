@@ -185,7 +185,7 @@ pydantic==2.14.4
     #   pydantic-settings
 pydantic-core==2.50.2
     # via pydantic
-pydantic-settings==2.16.1
+pydantic-settings==2.16.4
     # via
     #   -c requirements/in/constraints.in
     #   -r requirements/in/base.in
