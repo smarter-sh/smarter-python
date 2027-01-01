@@ -48,7 +48,7 @@ pydantic==2.14.4
     #   -r requirements/in/base.in
     #   openai
     #   pydantic-settings
-pydantic-core==2.50.2
+pydantic-core==2.50.5
     # via pydantic
 pydantic-settings==2.16.1
     # via
